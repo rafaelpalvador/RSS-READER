@@ -433,6 +433,32 @@ mark.hl{background:rgba(255,214,10,.42);color:inherit;border-radius:3px;padding:
   nav button:hover:not(.on){color:var(--ink)}
   .bm:hover{color:var(--accent)}
 }
+/* ---------- Notificações (estilo Google Notícias) ---------- */
+.ibtn.has-dot{position:relative}
+.ibtn.has-dot::after{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bg)}
+.nbell{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--faint);flex:none;transition:background .15s,color .15s,transform .15s var(--ease)}
+.nbell:active{transform:scale(.9)}
+.nbell svg{width:17px;height:17px}
+.nbell.on{color:var(--accent);background:var(--accent-soft)}
+.nscroll{max-height:240px;overflow-y:auto}
+.gnotif-wrap{position:fixed;top:calc(10px + var(--st));left:50%;transform:translateX(-50%);width:min(420px,calc(100% - 20px));z-index:65;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.gnotif{pointer-events:auto;background:var(--card);color:var(--ink);border-radius:18px;padding:12px 14px;box-shadow:0 12px 34px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.08);border:.5px solid var(--line);cursor:pointer;animation:gnIn .32s var(--ease);transition:transform .22s var(--ease),opacity .22s}
+.gnotif.out{opacity:0;transform:translateY(-16px) scale(.97)}
+@keyframes gnIn{from{opacity:0;transform:translateY(-18px) scale(.97)}to{opacity:1;transform:none}}
+.gnotif-hd{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);margin-bottom:6px;min-width:0}
+.gnotif-ico{width:16px;height:16px;border-radius:4px;background:var(--accent);color:#fff;display:grid;place-items:center;flex:none;font-size:10px;font-weight:800}
+.gnotif-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;font-weight:600}
+.gnotif-sub b{color:var(--accent);font-weight:700}
+.gnotif-x{color:var(--faint);font-size:16px;line-height:1;padding:2px 4px;margin:-2px -4px -2px 2px}
+.gnotif-bd{display:flex;gap:12px;align-items:flex-start}
+.gnotif-tx{flex:1;min-width:0}
+.gnotif-tx h4{margin:0 0 3px;font-size:14.5px;font-weight:700;line-height:1.25;letter-spacing:-.15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gnotif-tx p{margin:0;font-size:12.5px;color:var(--ink2);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gnotif-th{width:58px;height:58px;border-radius:12px;flex:none;overflow:hidden;position:relative;display:grid;place-items:center;color:rgba(255,255,255,.92);font-family:var(--serif);font-size:24px}
+.gnotif-th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.gnotif-act{display:flex;gap:14px;margin-top:9px;padding-top:7px;border-top:.5px solid var(--line);font-size:12.5px;font-weight:700;color:var(--accent)}
+.gnotif-prev{margin:10px 0 4px;background:var(--card);border-radius:16px;padding:12px 14px;border:.5px solid var(--line);box-shadow:var(--shadow)}
+
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 </style>
@@ -445,6 +471,7 @@ mark.hl{background:rgba(255,214,10,.42);color:inherit;border-radius:3px;padding:
     <div class="hd-top"><small id="today"></small>
       <div class="hd-actions">
         <button class="ibtn" id="searchBtn" title="Pesquisar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+        <button class="ibtn" id="notifBtn" title="Notificações"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></button>
         <button class="ibtn" id="settingsBtn" title="Ajustes"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
       </div>
     </div>
@@ -474,6 +501,7 @@ mark.hl{background:rgba(255,214,10,.42);color:inherit;border-radius:3px;padding:
 <button class="hlbtn" id="hlBtn">✦ Destacar seleção</button>
 <div class="modal" id="modal"><div class="sheet"><div class="grab"></div><div id="sheet"></div></div></div>
 <div class="toast" id="toast"></div>
+<div class="gnotif-wrap" id="gnotifWrap"></div>
 
 <script>
 /* ================= Dados ================= */
@@ -746,6 +774,10 @@ function load(){
   for (const k of ['read','saved','later']) S[k] ||= {};
   S.sources ||= []; S.articles ||= []; S.interests ||= [];
   S.highlights ||= []; S.muted ||= []; S.settings ||= { theme: 'auto', size: 19 };
+  S.notify ||= { enabled: false, themes: [], keywords: [], interval: 30, quiet: true };
+  S.notify.themes ||= []; S.notify.keywords ||= []; S.notify.interval ||= 30;
+  if (S.notify.quiet === undefined) S.notify.quiet = true;
+  S.notified ||= {};
   prune();
   if ((S.cleanV || 0) < CLEAN_V){ S.articles.forEach(a => { a.content = cleanText(a.content); }); S.cleanV = CLEAN_V; save(); }
   clearAllCaches();
@@ -764,6 +796,10 @@ function prune(max = 700){
   if (S.articles.length > max) S.articles = S.articles.filter((a, i) => i < max || keep.has(a.id));
   const ids = new Set(S.articles.map(a => a.id));
   for (const k of Object.keys(S.read)) if (!ids.has(k)) delete S.read[k];
+  if (S.notified){
+    const ncut = Date.now() - 7 * DAY;
+    for (const k of Object.keys(S.notified)) if (S.notified[k] < ncut) delete S.notified[k];
+  }
   artSig = '';
 }
 
@@ -806,10 +842,10 @@ function isMuted(a){
 let intSig = '', parsedInts = [], allIntK = [];
 const scoreCache = new Map(), sumCache = new Map();
 function ensureInterests(){
-  const k = S.interests.map(i => i.id + '|' + i.text + '|' + (i.prio ? 1 : 0)).join('\n');
+  const k = S.interests.map(i => i.id + '|' + i.text + '|' + (i.prio ? 1 : 0) + '|' + (i.notify ? 1 : 0)).join('\n');
   if (k === intSig) return;
   intSig = k;
-  parsedInts = S.interests.map(i => ({ id: i.id, text: i.text, prio: i.prio, kws: keywords(i.text) }));
+  parsedInts = S.interests.map(i => ({ id: i.id, text: i.text, prio: i.prio, notify: !!i.notify, kws: keywords(i.text) }));
   allIntK = [...new Set(parsedInts.flatMap(i => i.kws))];
   scoreCache.clear(); sumCache.clear();
 }
@@ -916,10 +952,10 @@ function parseFeed(xmlText, src){
   }).filter(a => a.title);
   return { title, items };
 }
-function addItems(items){
+function addItems(items, addedOut){
   let n = 0;
   const urls = new Set(S.articles.map(a => a.url)), titles = new Set(S.articles.map(a => a.title));
-  for (const it of items) if (!(it.url && urls.has(it.url)) && !titles.has(it.title)){ S.articles.push(it); urls.add(it.url); titles.add(it.title); n++; }
+  for (const it of items) if (!(it.url && urls.has(it.url)) && !titles.has(it.title)){ S.articles.push(it); urls.add(it.url); titles.add(it.title); if (addedOut) addedOut.push(it); n++; }
   if (n) artSig = '';
   return n;
 }
@@ -942,13 +978,19 @@ async function refreshAll(silent){
   refreshing = true;
   if (!silent) toast('A procurar novidades nos teus feeds…');
   let ok = 0, n = 0;
+  const hadArticles = S.articles.length > 0;
+  const added = [];
   try {
     // até 6 feeds em paralelo: rápido sem saturar a rede móvel
     await mapPool(S.sources, 6, async s => {
-      try { const f = await fetchFeed(s); n += addItems(f.items); s.last = Date.now(); ok++; } catch(e){}
+      try { const f = await fetchFeed(s); n += addItems(f.items, added); s.last = Date.now(); ok++; } catch(e){}
     });
     prune();
-    save(); if (!current) render(); updateWidget();
+    if (added.length){
+      if (hadArticles) await checkAndNotify(added);
+      else added.forEach(a => { S.notified[notifKey(a)] = Date.now(); });
+    }
+    save(); syncNotifyConfig(); if (!current) render(); updateWidget();
     if (!silent || !ok) toast(ok ? (n ? `${n} artigos novos de ${ok} feeds` : 'Já estás em dia') : (isApp ? 'Sem ligação aos feeds. Verifica a internet.' : 'Neste protótipo a internet está bloqueada. No app instalado, isto atualiza os feeds reais.'));
   } finally { refreshing = false; }
   return ok > 0;
@@ -967,6 +1009,8 @@ function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('sh
 const ICON = {
   bm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
   bmOn: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
+  bellOn: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" stroke-linecap="round"/></svg>',
   aa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19 8 6l5 13M4.8 15h6.4M15 19l3-8 3 8M15.8 17h4.4"/></svg>',
@@ -1184,6 +1228,7 @@ function followingView(){
       <div class="rowi"><div class="av" data-chan="${s.id}" style="${grad(s.color)}">${esc(s.name[0])}</div>
         <div class="grow chl" data-chan="${s.id}"><b>${s.cc ? flag(s.cc) + ' ' : ''}${esc(s.name)}</b><small>${esc(s.url)}</small></div>
         <span class="pill">${counts.get(s.id) || 0}</span>
+        <button class="nbell ${s.notify ? 'on' : ''}" data-notify-src="${s.id}" title="${s.notify ? 'Desativar alertas deste canal' : 'Notificar novidades deste canal'}">${s.notify ? ICON.bellOn : ICON.bell}</button>
         <button class="x" data-delsrc="${s.id}" title="Deixar de seguir">×</button></div>`).join('') : '<div class="empty">Ainda não segues nenhum feed. Vai a 🌍 Descobrir.</div>'}
     </div>
     <div class="grid2" style="margin-top:12px">
@@ -1402,6 +1447,7 @@ function renderChan(){
       ${(s.desc || o?.desc) ? `<p class="cdesc">${esc(s.desc || o.desc)}</p>` : ''}
       <div class="cact">
         ${isF ? '<button class="btn soft" data-chanfollow>✓ A seguir</button>' : '<button class="btn acc" data-chanfollow>＋ Seguir canal</button>'}
+        ${isF ? `<button class="btn ${s.notify ? 'acc' : 'soft'}" data-chan-notify title="Notificações deste canal">${s.notify ? '🔔 Alertas' : '🔕 Alertas'}</button>` : ''}
         ${dom ? `<a class="btn soft" href="https://${esc(dom)}" target="_blank" rel="noopener" style="text-decoration:none">Abrir site ↗</a>` : ''}
       </div>
       <div class="seg"><button data-chanmode="recentes" class="${chanMode === 'recentes' ? 'on' : ''}">Mais recentes</button><button data-chanmode="parati" class="${chanMode === 'parati' ? 'on' : ''}">Para ti</button></div>
@@ -1671,9 +1717,10 @@ const views = {
       const n = counts.get(i.id) || 0;
       return `<div class="gi"><button class="av" data-prio="${i.id}" style="${i.prio ? 'background:var(--accent)' : 'background:var(--fill);color:var(--muted)'}" title="Prioridade">⚡</button>
         <div class="grow"><b>${esc(i.text)}</b><small>${n} ${n === 1 ? 'artigo' : 'artigos'}</small></div>
+        <button class="nbell ${i.notify ? 'on' : ''}" data-notify-int="${i.id}" title="${i.notify ? 'Desativar alertas deste interesse' : 'Notificar artigos deste interesse'}">${i.notify ? ICON.bellOn : ICON.bell}</button>
         <button class="x" data-delint="${i.id}" title="Remover">×</button></div>`; }).join('') : '<div class="empty">Adiciona o primeiro interesse.</div>'}
     </div>
-    <div class="gfoot">Toca em ⚡ para dar prioridade: esses artigos sobem para o topo.</div>
+    <div class="gfoot">Toca em ⚡ para prioridade e no sino para receber alertas ao estilo Google Notícias.</div>
     <div class="ghead">Palavras silenciadas</div>
     <div class="inline"><input id="muteText" placeholder="ex.: futebol"><button class="btn soft" id="addMute">Silenciar</button></div>
     <div class="chips" style="flex-wrap:wrap;margin:0;padding:10px 0">${S.muted.map((m, i) => `<button class="chip" data-unmute="${i}">${esc(m)} ✕</button>`).join('') || '<span class="sub">Nenhuma. Artigos com estas palavras ficam escondidos.</span>'}</div>`;
@@ -1974,7 +2021,13 @@ function textSheet(){
 }
 function settingsSheet(){
   const th = S.settings.theme ?? 'auto';
+  const nc = activeNotifyCount();
+  const nStatus = S.notify.enabled ? (nc ? `Ativas · ${nc} ${nc === 1 ? 'alerta' : 'alertas'}` : 'Ativas · escolher alertas') : 'Desativadas';
   sheet(`<h2>Ajustes</h2>
+    <div class="ghead">Alertas</div>
+    <div class="group">
+      <div class="gi link" id="openNotify"><div class="grow"><b>Notificações</b><small>Estilo Google Notícias · interesses, canais, assuntos e palavras-chave</small></div><span class="val">${nStatus}</span><span class="chev">›</span></div>
+    </div>
     <div class="ghead">Aparência</div>
     <div class="group">
       <div class="gi col"><b>Tema</b><div class="opts">${[['auto', 'Auto'], ['', 'Claro'], ['sepia', 'Sépia'], ['dark', 'Escuro']].map(([k, n]) => `<button data-theme-set="${k}" class="${th === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
@@ -2002,6 +2055,306 @@ function settingsSheet(){
     </div>
     <div class="gfoot" style="text-align:center;margin:18px 0 0">Leitura · ${S.articles.length} artigos guardados no dispositivo</div>`);
 }
+
+/* ================= Notificações (estilo Google Notícias) ================= */
+const notifKey = a => a.url || a.title || a.id;
+function activeNotifyCount(){
+  return (S.notify?.keywords?.length || 0)
+    + (S.notify?.themes?.length || 0)
+    + S.interests.filter(i => i.notify).length
+    + S.sources.filter(s => s.notify).length;
+}
+function syncNotifBtn(){
+  const b = $('#notifBtn');
+  if (b) b.classList.toggle('has-dot', !!(S.notify?.enabled && activeNotifyCount() > 0));
+}
+async function requestNotifPermission(){
+  try {
+    if (window.LeituraAndroid){
+      if (!window.LeituraAndroid.hasPermission()) window.LeituraAndroid.requestPermission();
+      return true;
+    }
+    const tn = window.__TAURI__?.notification;
+    if (tn){
+      let ok = await tn.isPermissionGranted();
+      if (!ok) ok = (await tn.requestPermission()) === 'granted';
+      return ok;
+    }
+    if ('Notification' in window){
+      if (Notification.permission === 'granted') return true;
+      if (Notification.permission !== 'denied') return (await Notification.requestPermission()) === 'granted';
+    }
+  } catch(e){}
+  return false;
+}
+function enableNotifyIfNeeded(){
+  if (!S.notify.enabled){
+    S.notify.enabled = true;
+    requestNotifPermission();
+  }
+}
+function matchNotify(a){
+  if (!a || isMuted(a) || S.read[a.id]) return null;
+  const nt = normText(a);
+  // 1) Palavras-chave configuradas
+  for (const kw of (S.notify.keywords || [])){
+    const n = norm(kw);
+    if (n && nt.includes(n)) return '🔑 ' + kw;
+  }
+  // 2) Interesses marcados com sino
+  const sc = scoreArt(a);
+  const mi = sc.matched.find(m => m.notify);
+  if (mi) return '✦ ' + short(mi.text);
+  // 3) Assuntos / temas marcados
+  if (S.notify.themes?.length){
+    const th = themeOf(a);
+    if (S.notify.themes.includes(th)){
+      const info = THEMES.find(t => t[0] === th);
+      return info ? `${info[2]} ${info[1]}` : th;
+    }
+  }
+  // 4) Canais marcados com sino
+  const s = src(a.sourceId);
+  if (s && s.notify) return '🔔 Canal';
+  return null;
+}
+function buildNotifPayload(a, reason){
+  const s = src(a.sourceId);
+  const r = analyse(a);
+  const snippet = (r.summary[0] || (a.content || '').split(/\n+/)[0] || '').slice(0, 200);
+  return {
+    id: a.id || '', title: a.title, snippet, source: s.name || 'Leitura',
+    sourceId: a.sourceId || '', reason: reason || '', image: a.image || '',
+    url: a.url || '', content: a.content || '', date: a.date || Date.now(),
+    color: s.color || '#ff5b36'
+  };
+}
+function showGNotifBanner(p){
+  const wrap = $('#gnotifWrap'); if (!wrap) return;
+  const el = document.createElement('div');
+  el.className = 'gnotif';
+  el.innerHTML = `
+    <div class="gnotif-hd">
+      <span class="gnotif-ico">L</span>
+      <span class="gnotif-sub">${esc(p.source)}${p.reason ? ` · <b>${esc(p.reason)}</b>` : ''}</span>
+      <span>agora</span>
+      <button class="gnotif-x" type="button" title="Fechar">×</button>
+    </div>
+    <div class="gnotif-bd">
+      <div class="gnotif-tx">
+        <h4>${esc(p.title)}</h4>
+        ${p.snippet ? `<p>${esc(p.snippet)}</p>` : ''}
+      </div>
+      <div class="gnotif-th" style="${grad(p.color || '#ff5b36', hash(p.title))}">${esc((p.source || 'L')[0])}${p.image ? `<img src="${esc(p.image)}" alt="" decoding="async" onerror="this.remove()">` : ''}</div>
+    </div>
+    <div class="gnotif-act">
+      <span data-gn-open>Ler artigo</span>
+      ${p.id ? `<span data-gn-save>${S.saved[p.id] ? '✓ Guardado' : 'Guardar'}</span>` : ''}
+    </div>`;
+  const dismiss = () => {
+    clearTimeout(tm);
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 230);
+  };
+  const tm = setTimeout(dismiss, 7500);
+  el.addEventListener('click', ev => {
+    if (ev.target.closest('.gnotif-x')){ dismiss(); return; }
+    if (ev.target.closest('[data-gn-save]') && p.id){
+      ensureArticleSaved(p.id);
+      S.saved[p.id] ? delete S.saved[p.id] : S.saved[p.id] = Date.now();
+      save(); syncSavedUI(p.id);
+      toast(S.saved[p.id] ? '🔖 Guardado na Biblioteca' : 'Removido dos guardados');
+      dismiss(); return;
+    }
+    dismiss();
+    openNotifArticle(p);
+  });
+  wrap.prepend(el);
+  while (wrap.children.length > 2) wrap.lastElementChild.remove();
+}
+async function dispatchNewsNotif(a, reason, isTest){
+  const p = buildNotifPayload(a, reason);
+  if (window.LeituraAndroid){
+    try { window.LeituraAndroid.sendNews(JSON.stringify(p)); } catch(e){}
+    if (isTest) showGNotifBanner(p);
+    return;
+  }
+  const tn = window.__TAURI__?.notification;
+  if (tn){
+    try {
+      const ok = await requestNotifPermission();
+      if (ok){
+        tn.sendNotification({
+          title: `${p.source}${p.reason ? ' · ' + p.reason : ''}`,
+          body: p.snippet ? `${p.title}\n${p.snippet}` : p.title
+        });
+      }
+    } catch(e){}
+    if (isTest) showGNotifBanner(p);
+    return;
+  }
+  // Protótipo / navegador: banner estilo Google Notícias + Notification Web API se autorizada
+  showGNotifBanner(p);
+  try {
+    if ('Notification' in window && Notification.permission === 'granted'){
+      const n = new Notification(`${p.source}${p.reason ? ' · ' + p.reason : ''}`, {
+        body: `${p.title}${p.snippet ? '\n' + p.snippet : ''}`,
+        icon: p.image || undefined
+      });
+      n.onclick = () => { window.focus(); openNotifArticle(p); n.close(); };
+    }
+  } catch(e){}
+}
+async function checkAndNotify(newItems){
+  if (!S.notify?.enabled || !activeNotifyCount() || !newItems.length) return;
+  if (S.notify.quiet){
+    const h = new Date().getHours();
+    if (h >= 23 || h < 7) return;
+  }
+  const now = Date.now(), maxAge = 12 * 36e5;
+  const hits = [];
+  for (const a of newItems){
+    const k = notifKey(a);
+    if (S.notified[k] || S.notified[a.title]) continue;
+    if (now - a.date > maxAge) continue;
+    const reason = matchNotify(a);
+    if (reason) hits.push({ a, reason, score: scoreArt(a).score });
+  }
+  if (!hits.length) return;
+  hits.sort((x, y) => y.score - x.score || y.a.date - x.a.date);
+  for (const h of hits) S.notified[notifKey(h.a)] = now;
+  for (const h of hits.slice(0, 3)) await dispatchNewsNotif(h.a, h.reason, false);
+}
+function syncNotifyConfig(){
+  syncNotifBtn();
+  const enabled = !!(S.notify?.enabled && activeNotifyCount() > 0);
+  const interval = S.notify?.interval || 30;
+  try { window.LeituraAndroid?.syncSchedule(interval, enabled); } catch(e){}
+  const inv = window.__TAURI__?.core?.invoke;
+  if (!inv) return;
+  ensureInterests();
+  const themeKws = Object.fromEntries(THEME_STEM_SETS.map(([k, set]) => [k, [...set]]));
+  const themeNames = Object.fromEntries(THEMES.filter(([k]) => k !== 'all').map(([k, n, ic]) => [k, `${ic} ${n}`]));
+  const seen = [...new Set([...Object.keys(S.notified || {}), ...S.articles.slice(0, 250).map(notifKey)])].slice(-400);
+  const cfg = {
+    enabled, interval, quiet: S.notify?.quiet !== false,
+    themes: S.notify?.themes || [],
+    themeKws, themeNames,
+    keywords: S.notify?.keywords || [],
+    muted: S.muted || [],
+    interests: parsedInts.filter(i => i.notify).map(i => ({ text: i.text, kws: i.kws })),
+    sources: S.sources.map(s => ({ id: s.id, name: s.name, url: s.url, cats: srcCats(s), notify: !!s.notify })),
+    seen
+  };
+  inv('save_notify_config', { json: JSON.stringify(cfg) }).catch(() => {});
+  restartRefreshTimer();
+}
+async function syncBgNotified(){
+  const inv = window.__TAURI__?.core?.invoke;
+  if (!inv) return;
+  try {
+    const raw = await inv('load_bg_notified');
+    const arr = JSON.parse(raw || '[]');
+    if (Array.isArray(arr) && arr.length){
+      const now = Date.now();
+      for (const k of arr) if (k && !S.notified[k]) S.notified[k] = now;
+      save();
+    }
+  } catch(e){}
+}
+function openNotifArticle(p){
+  if (!p) return;
+  ensureArtIdx();
+  let art = (p.id && artById.get(p.id))
+    || (p.url && S.articles.find(x => x.url === p.url))
+    || (p.title && S.articles.find(x => x.title === p.title));
+  if (!art && p.title){
+    art = {
+      id: p.id || uid(), sourceId: p.sourceId || null, title: p.title,
+      url: p.url || '', date: p.date || Date.now(),
+      content: cleanText(p.content || p.snippet || ''), image: p.image || ''
+    };
+    S.articles.unshift(art); artSig = ''; save();
+  }
+  if (!art) return;
+  if ($('#modal').classList.contains('open')) closeSheet();
+  openReader(art.id);
+}
+window.__leituraCheckNotifOpen = () => {
+  try {
+    const raw = window.LeituraAndroid?.consumePendingOpen();
+    if (raw) openNotifArticle(JSON.parse(raw));
+  } catch(e){}
+};
+async function testNotification(){
+  if (isApp) await requestNotifPermission();
+  else requestNotifPermission();
+  let art = null, reason = '';
+  for (const a of S.articles){
+    const r = matchNotify(a);
+    if (r){ art = a; reason = r; break; }
+  }
+  if (!art){
+    art = S.articles[0] || {
+      id: '', sourceId: S.sources[0]?.id || null,
+      title: 'Assim chegam as tuas notícias no Leitura',
+      content: 'Alertas ao estilo Google Notícias com foto de capa, resumo e toque direto para ler o artigo completo.',
+      date: Date.now(), url: ''
+    };
+    reason = S.notify.keywords[0] ? ('🔑 ' + S.notify.keywords[0])
+      : S.notify.themes[0] ? (() => { const t = THEMES.find(x => x[0] === S.notify.themes[0]); return t ? `${t[2]} ${t[1]}` : '✦ Destaque'; })()
+      : '✦ Para ti';
+  }
+  await dispatchNewsNotif(art, reason, true);
+  toast(window.LeituraAndroid ? '🔔 Notificação enviada para a barra do Android' : '🔔 Notificação de teste enviada');
+}
+function notifySheet(){
+  const n = S.notify;
+  const sample = S.articles.find(a => matchNotify(a)) || S.articles[0];
+  const sampleReason = (sample && matchNotify(sample)) || (n.keywords[0] ? '🔑 ' + n.keywords[0] : '✦ Para ti');
+  const sp = sample ? buildNotifPayload(sample, sampleReason) : {
+    source: 'Folha de S.Paulo', reason: '🏛️ Política', title: 'Notícias importantes chegam assim no teu ecrã',
+    snippet: 'Com nome do jornal, motivo do alerta, resumo e miniatura de capa ao estilo Google Notícias.', color: '#ff5b36', image: ''
+  };
+  const themesOnly = THEMES.filter(([k]) => k !== 'all');
+  const activeN = activeNotifyCount();
+  sheet(`<h2>Notificações</h2>
+    <p class="sub">Recebe alertas ao estilo Google Notícias apenas do que escolhes acompanhar — mesmo com o app fechado no Android.</p>
+    <div class="group">
+      <div class="gi link" data-ntoggle="enabled"><div class="grow"><b>Ativar notificações</b><small>${n.enabled ? `${activeN} ${activeN === 1 ? 'alerta ativo' : 'alertas ativos'}` : 'Toca para ativar e autorizar no dispositivo'}</small></div>${sw(n.enabled)}</div>
+      <div class="gi link" data-ntoggle="quiet"><div class="grow"><b>Modo silencioso (23h–07h)</b><small>Sem alertas durante a noite</small></div>${sw(n.quiet !== false)}</div>
+      <div class="gi col"><b>Verificar novidades a cada</b><div class="opts">${[[15,'15 min'],[30,'30 min'],[60,'1 hora']].map(([m, lbl]) => `<button data-nint="${m}" class="${(n.interval || 30) === m ? 'on' : ''}">${lbl}</button>`).join('')}</div></div>
+    </div>
+
+    <div class="ghead">Pré-visualização (estilo Google Notícias)</div>
+    <div class="gnotif-prev">
+      <div class="gnotif-hd"><span class="gnotif-ico">L</span><span class="gnotif-sub">${esc(sp.source)} · <b>${esc(sp.reason)}</b></span><span>agora</span></div>
+      <div class="gnotif-bd">
+        <div class="gnotif-tx"><h4>${esc(sp.title)}</h4><p>${esc(sp.snippet)}</p></div>
+        <div class="gnotif-th" style="${grad(sp.color, hash(sp.title))}">${esc(sp.source[0])}${sp.image ? `<img src="${esc(sp.image)}" alt="" onerror="this.remove()">` : ''}</div>
+      </div>
+    </div>
+    <button class="btn soft block" id="testNotif" style="margin-top:8px">🔔 Enviar notificação de teste</button>
+
+    <div class="ghead">Por palavras-chave</div>
+    <div class="inline"><input id="nKw" placeholder="ex.: Selic, eleições, Linux…"><button class="btn acc" id="addNKw">Adicionar</button></div>
+    <div class="chips" style="flex-wrap:wrap;margin:0;padding:10px 0 4px">${n.keywords.length ? n.keywords.map((kw, i) => `<button class="chip on" data-del-nkw="${i}">🔑 ${esc(kw)} ✕</button>`).join('') : '<span class="sub" style="margin:0">Notifica sempre que uma notícia mencionar estas palavras.</span>'}</div>
+
+    <div class="ghead">Por assuntos</div>
+    <div class="chips" style="flex-wrap:wrap;margin:0;padding:4px 0">${themesOnly.map(([k, lbl, ic]) => `<button class="chip ${n.themes.includes(k) ? 'on' : ''}" data-ntheme="${k}">${ic} ${lbl}</button>`).join('')}</div>
+
+    <div class="ghead">Por interesses (${S.interests.filter(i => i.notify).length}/${S.interests.length})</div>
+    <div class="group">${S.interests.length ? S.interests.map(i => `
+      <div class="gi link" data-notify-int="${i.id}" data-in-sheet="1"><div class="grow"><b>${i.prio ? '⚡ ' : ''}${esc(i.text)}</b></div>${sw(!!i.notify)}</div>`).join('')
+      : '<div class="gi"><div class="grow"><small>Adiciona interesses na aba Interesses para receber alertas deles.</small></div></div>'}</div>
+
+    <div class="ghead">Por canais (${S.sources.filter(s => s.notify).length}/${S.sources.length})</div>
+    <div class="group nscroll">${S.sources.length ? S.sources.map(s => `
+      <div class="gi link" data-notify-src="${s.id}" data-in-sheet="1"><div class="av" style="${grad(s.color)};width:28px;height:28px;font-size:12px">${esc(s.name[0])}</div><div class="grow"><b>${s.cc ? flag(s.cc) + ' ' : ''}${esc(s.name)}</b></div>${sw(!!s.notify)}</div>`).join('')
+      : '<div class="gi"><div class="grow"><small>Segue jornais na aba Feeds para ativar alertas por canal.</small></div></div>'}</div>
+    <div class="gfoot">No Android, cada alerta inclui imagem de capa, nome do jornal, motivo do alerta e botões para abrir ou partilhar.</div>`);
+}
+
 function pasteSheet(){
   sheet(`<h2>Colar um artigo</h2><p class="sub">Cola o texto de qualquer artigo para ver o resumo, a relevância e os destaques.</p>
     <div class="stack"><input id="pTitle" placeholder="Título"><input id="pUrl" placeholder="Link (opcional)" inputmode="url"><textarea id="pText" placeholder="Texto do artigo…"></textarea>
@@ -2022,23 +2375,23 @@ function importXml(text, name, url){
       S.sources.push({ id: uid(), name: o.getAttribute('text') || o.getAttribute('title') || host, url: u, color: PALETTE[S.sources.length % PALETTE.length] });
       srcSig = ''; n++;
     });
-    save(); render(); toast(`${n} feeds importados do OPML`); return;
+    save(); syncNotifyConfig(); render(); toast(`${n} feeds importados do OPML`); return;
   }
   let s = S.sources.find(x => url && x.url === url);
   const tmp = s || { id: uid(), name: name || 'Feed importado', url: url || '', color: PALETTE[S.sources.length % PALETTE.length] };
   const f = parseFeed(text, tmp);
   if (!s){ if (f.title && !name) tmp.name = f.title; S.sources.push(tmp); }
-  const n = addItems(f.items); save(); tab = 'hoje'; mode = 'recentes'; render(); toast(`✓ ${n} artigos importados de ${tmp.name}`);
+  const n = addItems(f.items); save(); syncNotifyConfig(); tab = 'hoje'; mode = 'recentes'; render(); toast(`✓ ${n} artigos importados de ${tmp.name}`);
 }
 function addSource(url, name, color, cc, lang){
   if (!/^https?:\/\//.test(url)) url = 'https://' + url;
   if (followed(url)) { toast('Já segues este feed'); return; }
   let host = url; try { host = new URL(url).hostname.replace(/^www\./, ''); } catch(e){}
   const s = { id: uid(), name: name || host, url, color: color || PALETTE[S.sources.length % PALETTE.length], cc: cc || '', lang: lang || '' };
-  S.sources.push(s); save(); render(); toast(`A seguir ${s.name}`);
-  fetchFeed(s).then(f => { if (!name && f.title) s.name = f.title; const n = addItems(f.items); save(); if (!current) render(); toast(`${n} artigos de ${s.name}`); })
+  S.sources.push(s); save(); syncNotifyConfig(); render(); toast(`A seguir ${s.name}`);
+  fetchFeed(s).then(f => { if (!name && f.title) s.name = f.title; const n = addItems(f.items); save(); syncNotifyConfig(); if (!current) render(); toast(`${n} artigos de ${s.name}`); })
     .catch(async () => { // talvez seja um site e não um feed: procurar o feed na página
-      try { const f = (await discoverFeeds(url))[0]; if (f){ s.url = f.url; const r = await fetchFeed(s); if (r.title) s.name = r.title; addItems(r.items); save(); if (!current) render(); toast(`Feed encontrado: ${s.name}`); } } catch(e){} });
+      try { const f = (await discoverFeeds(url))[0]; if (f){ s.url = f.url; const r = await fetchFeed(s); if (r.title) s.name = r.title; addItems(r.items); save(); syncNotifyConfig(); if (!current) render(); toast(`Feed encontrado: ${s.name}`); } } catch(e){} });
 }
 function ensureArticleSaved(id){
   ensureArtIdx();
@@ -2055,15 +2408,57 @@ function ensureArticleSaved(id){
 /* ================= Eventos ================= */
 document.addEventListener('click', e => {
   if (e.target.id === 'modal'){ closeSheet(); return; }
-  const t = e.target.closest('.gi.link,[data-tab],[data-f],[data-mode],[data-lib],[data-open],[data-save],[data-md],[data-close-reader],[data-delsrc],[data-delint],[data-prio],[data-unmute],[data-delhl],[data-fsub],[data-closesheet],[data-unread],[data-net],[data-dcc],[data-dhome],[data-regionsheet],[data-pickregion],[data-full],[data-rate],[data-voice],[data-toggle],[data-chan],[data-outlet],[data-chanclose],[data-chanrefresh],[data-chanfollow],[data-chanmode],[data-theme-tab],[data-gotheme],[data-dcat],[data-websearch],[data-webfollow],[data-region],[data-dlang],[data-gemtoggle],[data-follow],[data-followcc],[data-gnews],[data-tc],[data-tsug],[data-country],[data-theme-set],[data-size],button');
+  const t = e.target.closest('.gi.link,[data-tab],[data-f],[data-mode],[data-lib],[data-open],[data-save],[data-md],[data-close-reader],[data-delsrc],[data-delint],[data-prio],[data-unmute],[data-delhl],[data-fsub],[data-closesheet],[data-unread],[data-net],[data-dcc],[data-dhome],[data-regionsheet],[data-pickregion],[data-full],[data-rate],[data-voice],[data-toggle],[data-chan],[data-outlet],[data-chanclose],[data-chanrefresh],[data-chanfollow],[data-chanmode],[data-chan-notify],[data-theme-tab],[data-gotheme],[data-dcat],[data-websearch],[data-webfollow],[data-region],[data-dlang],[data-gemtoggle],[data-follow],[data-followcc],[data-gnews],[data-tc],[data-tsug],[data-country],[data-theme-set],[data-size],[data-ntoggle],[data-nint],[data-ntheme],[data-del-nkw],[data-notify-int],[data-notify-src],button');
   if (!t) return;
   const d = t.dataset;
   if (d.chan){ e.stopPropagation(); if (current) closeReader(false, true); openChannel(d.chan); return; }
   if (d.outlet !== undefined){ openOutlet(+d.outlet); return; }
   if ('chanclose' in d){ closeChan(); return; }
   if ('chanrefresh' in d){ chanRefresh(); return; }
-  if ('chanfollow' in d){ chanFollow(); return; }
+  if ('chanfollow' in d){ chanFollow(); syncNotifyConfig(); return; }
+  if ('chanNotify' in d){
+    if (!chan) return;
+    const s = S.sources.find(x => x.id === chan.src.id); if (!s) return;
+    s.notify = !s.notify;
+    if (s.notify) enableNotifyIfNeeded();
+    save(); syncNotifyConfig(); renderChan();
+    toast(s.notify ? `🔔 Alertas ativados para ${s.name}` : `Alertas desativados para ${s.name}`);
+    return;
+  }
   if (d.chanmode){ chanMode = d.chanmode; renderChan(); return; }
+  if (d.ntoggle){
+    S.notify[d.ntoggle] = !S.notify[d.ntoggle];
+    if (d.ntoggle === 'enabled' && S.notify.enabled) requestNotifPermission();
+    save(); syncNotifyConfig(); notifySheet(); return;
+  }
+  if (d.nint){ S.notify.interval = +d.nint; save(); syncNotifyConfig(); notifySheet(); return; }
+  if (d.ntheme){
+    const idx = S.notify.themes.indexOf(d.ntheme);
+    if (idx >= 0) S.notify.themes.splice(idx, 1);
+    else { S.notify.themes.push(d.ntheme); enableNotifyIfNeeded(); }
+    save(); syncNotifyConfig(); notifySheet(); return;
+  }
+  if (d.delNkw !== undefined){ S.notify.keywords.splice(+d.delNkw, 1); save(); syncNotifyConfig(); notifySheet(); return; }
+  if (d.notifyInt){
+    e.stopPropagation();
+    const it = S.interests.find(x => x.id === d.notifyInt); if (!it) return;
+    it.notify = !it.notify;
+    if (it.notify) enableNotifyIfNeeded();
+    save(); syncNotifyConfig();
+    if (d.inSheet) notifySheet(); else render();
+    toast(it.notify ? `🔔 Alertas ativados: ${short(it.text)}` : 'Alertas desativados para este interesse');
+    return;
+  }
+  if (d.notifySrc){
+    e.stopPropagation();
+    const s = S.sources.find(x => x.id === d.notifySrc); if (!s) return;
+    s.notify = !s.notify;
+    if (s.notify) enableNotifyIfNeeded();
+    save(); syncNotifyConfig();
+    if (d.inSheet) notifySheet(); else render();
+    toast(s.notify ? `🔔 Alertas ativados para ${s.name}` : `Alertas desativados para ${s.name}`);
+    return;
+  }
   if (d.save){
     e.stopPropagation();
     ensureArticleSaved(d.save);
@@ -2085,10 +2480,10 @@ document.addEventListener('click', e => {
   if (d.lib){ libMode = d.lib; render(); return; }
   if (d.md){ const a = findArt(d.md); if (a) copy(toMd(a)); return; }
   if ('closeReader' in d){ closeReader(); return; }
-  if (d.delsrc){ const s = S.sources.find(x => x.id === d.delsrc); if (!s) return; S.sources = S.sources.filter(x => x.id !== d.delsrc); save(); render(); toast(`Deixaste de seguir ${s.name}`); return; }
-  if (d.delint){ S.interests = S.interests.filter(i => i.id !== d.delint); if (filter === d.delint) filter = 'all'; save(); render(); return; }
+  if (d.delsrc){ const s = S.sources.find(x => x.id === d.delsrc); if (!s) return; S.sources = S.sources.filter(x => x.id !== d.delsrc); save(); syncNotifyConfig(); render(); toast(`Deixaste de seguir ${s.name}`); return; }
+  if (d.delint){ S.interests = S.interests.filter(i => i.id !== d.delint); if (filter === d.delint) filter = 'all'; save(); syncNotifyConfig(); render(); return; }
   if (d.prio){ const i = S.interests.find(x => x.id === d.prio); if (!i) return; i.prio = !i.prio; save(); render(); toast(i.prio ? '⚡ Marcado como prioridade' : 'Prioridade removida'); return; }
-  if (d.unmute !== undefined){ S.muted.splice(+d.unmute, 1); save(); render(); return; }
+  if (d.unmute !== undefined){ S.muted.splice(+d.unmute, 1); save(); syncNotifyConfig(); render(); return; }
   if (d.delhl){ S.highlights = S.highlights.filter(h => h.id !== d.delhl); save(); render(); return; }
   if (d.themeTab){ S.settings.cat = d.themeTab; limit = PAGE; save(); render(); const el = document.querySelector('.themes .on'); el && el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); return; }
   if (d.gotheme){ tab = 'fontes'; fsub = 'descobrir'; dCat = d.gotheme; render(); window.scrollTo(0, 0); return; }
@@ -2116,10 +2511,10 @@ document.addEventListener('click', e => {
     const idx = +d.follow, o = OUTLETS[idx]; if (!o) return;
     if (followed(o.url)){ S.sources = S.sources.filter(s => s.url !== o.url); toast(`Deixaste de seguir ${o.name}`); }
     else followOutlet(o);
-    save(); syncFollowUI(idx); return;
+    save(); syncNotifyConfig(); syncFollowUI(idx); return;
   }
-  if (d.followcc){ let n = 0; d.ids.split(',').forEach(i => { const o = OUTLETS[+i]; if (o && followOutlet(o, true)) n++; }); save(); d.ids.split(',').forEach(i => syncFollowUI(+i)); toast(`${flag(d.followcc)} A seguir ${n} jornais de ${cname(d.followcc)}`); return; }
-  if (d.gnews){ const u = gnewsUrl(d.gnews); if (followed(u)) { toast('Já segues estas manchetes'); return; } S.sources.push({ id: uid(), name: `Manchetes · ${cname(d.gnews)}`, url: u, cc: d.gnews, color: PALETTE[S.sources.length % PALETTE.length] }); save(); keepScroll(render); toast(`${flag(d.gnews)} A seguir as manchetes de ${cname(d.gnews)}`); return; }
+  if (d.followcc){ let n = 0; d.ids.split(',').forEach(i => { const o = OUTLETS[+i]; if (o && followOutlet(o, true)) n++; }); save(); syncNotifyConfig(); d.ids.split(',').forEach(i => syncFollowUI(+i)); toast(`${flag(d.followcc)} A seguir ${n} jornais de ${cname(d.followcc)}`); return; }
+  if (d.gnews){ const u = gnewsUrl(d.gnews); if (followed(u)) { toast('Já segues estas manchetes'); return; } S.sources.push({ id: uid(), name: `Manchetes · ${cname(d.gnews)}`, url: u, cc: d.gnews, color: PALETTE[S.sources.length % PALETTE.length] }); save(); syncNotifyConfig(); keepScroll(render); toast(`${flag(d.gnews)} A seguir as manchetes de ${cname(d.gnews)}`); return; }
   if (d.tc){ S.settings.tq = $('#tq')?.value.trim() || ''; S.settings.tc = d.tc; save(); keepScroll(render); return; }
   if (d.tsug){ S.settings.tq = d.tsug; save(); keepScroll(render); return; }
   if (d.themeSet !== undefined){ S.settings.theme = d.themeSet; applySettings(); save(); (current ? textSheet : settingsSheet)(); return; }
@@ -2128,25 +2523,36 @@ document.addEventListener('click', e => {
     case 'searchBtn': { const b = $('#searchBox'); b.classList.toggle('open'); if (b.classList.contains('open')){ tab = 'hoje'; render(); $('#q').focus(); } else { query = ''; $('#q').value = ''; $('#qClr').classList.remove('show'); render(); } break; }
     case 'qClr': { query = ''; $('#q').value = ''; $('#qClr').classList.remove('show'); limit = PAGE; render(); $('#q').focus(); break; }
     case 'dqClr': { dQuery = ''; const dq = $('#dq'); if (dq){ dq.value = ''; dq.focus(); } $('#dqClr')?.classList.remove('show'); const b = $('#discBody'); if (b) b.innerHTML = discoverBodyHtml(); break; }
+    case 'notifBtn': case 'openNotify': notifySheet(); break;
+    case 'addNKw': {
+      const inp = $('#nKw'), v = inp ? inp.value.trim() : '';
+      if (!v) return;
+      if (!S.notify.keywords.some(x => norm(x) === norm(v))){
+        S.notify.keywords.push(v); enableNotifyIfNeeded(); save(); syncNotifyConfig();
+        toast(`🔔 Alerta criado para “${v}”`);
+      }
+      notifySheet(); break;
+    }
+    case 'testNotif': testNotification(); break;
     case 'settingsBtn': settingsSheet(); break;
     case 'filterBtn': filterSheet(); break;
     case 'refreshNow': closeSheet(); refreshAll(false); break;
     case 'resetAsk': sheet(`<h2>${isApp ? 'Apagar todos os dados?' : 'Repor exemplo?'}</h2><p class="sub" style="margin:8px 4px 16px">${isApp ? 'Perdes os feeds que segues, os guardados e os destaques. Não dá para desfazer.' : 'Os dados de exemplo voltam ao início.'}</p><div class="stack"><button class="btn block" style="background:#ff3b30" id="resetBtn">${isApp ? 'Apagar tudo' : 'Repor'}</button><button class="btn soft block" data-closesheet>Cancelar</button></div>`); break;
     case 'speakBtn': speak(); break;
     case 'sizeBtn': textSheet(); break;
-    case 'followTopic': { const q = $('#tq').value.trim(), cc = S.settings.tc || 'PT'; if (!q) return toast('Escreve um tema primeiro'); const u = gnewsUrl(cc, q); if (followed(u)) return toast('Já segues este tema'); S.sources.push({ id: uid(), name: `${q} · ${cname(cc)}`, url: u, cc, topic: true, color: PALETTE[S.sources.length % PALETTE.length] }); S.settings.tq = ''; save(); render(); toast(`🔎 A seguir “${q}” em ${flag(cc)} ${cname(cc)}`); break; }
+    case 'followTopic': { const q = $('#tq').value.trim(), cc = S.settings.tc || 'PT'; if (!q) return toast('Escreve um tema primeiro'); const u = gnewsUrl(cc, q); if (followed(u)) return toast('Já segues este tema'); S.sources.push({ id: uid(), name: `${q} · ${cname(cc)}`, url: u, cc, topic: true, color: PALETTE[S.sources.length % PALETTE.length] }); S.settings.tq = ''; save(); syncNotifyConfig(); render(); toast(`🔎 A seguir “${q}” em ${flag(cc)} ${cname(cc)}`); break; }
     case 'addSrc': { const u = $('#srcUrl').value.trim(); if (!u) return toast('Cola o link de um feed RSS'); addSource(u); break; }
     case 'pasteXml': xmlSheet(); break;
     case 'xSave': { const x = $('#xText').value.trim(); if (!x) return; try { importXml(x, $('#xName').value.trim(), $('#xUrl').value.trim()); closeSheet(); } catch(err){ toast('Não consegui ler esse XML. Confirma se copiaste a página toda.'); } break; }
-    case 'addInt': { const v = $('#intText').value.trim(); if (!v) return; S.interests.push({ id: uid(), text: v, prio: false }); save(); render(); toast('✦ Interesse adicionado'); break; }
-    case 'addMute': { const v = $('#muteText').value.trim(); if (!v) return; S.muted.push(v); save(); render(); toast(`🔇 “${v}” silenciado`); break; }
+    case 'addInt': { const v = $('#intText').value.trim(); if (!v) return; S.interests.push({ id: uid(), text: v, prio: false, notify: false }); save(); syncNotifyConfig(); render(); toast('✦ Interesse adicionado'); break; }
+    case 'addMute': { const v = $('#muteText').value.trim(); if (!v) return; S.muted.push(v); save(); syncNotifyConfig(); render(); toast(`🔇 “${v}” silenciado`); break; }
     case 'pasteBtn': pasteSheet(); break;
     case 'pSave': { const c = cleanText($('#pText').value.trim()); if (c.length < 40) return toast('Cola um texto um pouco maior'); const a = { id: uid(), sourceId: null, title: $('#pTitle').value.trim() || c.slice(0, 70) + '…', url: $('#pUrl').value.trim(), date: Date.now(), content: c }; S.articles.unshift(a); artSig = ''; save(); closeSheet(); render(); openReader(a.id); break; }
     case 'copyAll': copy(S.articles.filter(a => S.saved[a.id]).map(toMd).join('\n---\n\n')); break;
     case 'copyHl': copy('# Destaques\n\n' + S.highlights.map(h => { const a = findArt(h.articleId); return `> ${h.text}\n\n— ${a ? `*${a.title}* (${src(a.sourceId).name})` : ''}`; }).join('\n\n')); break;
     case 'exportOpml': copy(opml()); break;
     case 'markAll': S.articles.forEach(a => S.read[a.id] ||= Date.now()); save(); closeSheet(); render(); updateWidget(); toast('Tudo marcado como lido'); break;
-    case 'resetBtn': S = isApp ? starter() : demo(); clearAllCaches(); fullLoading.clear(); fullTried.clear(); save(); applySettings(); closeSheet(); tab = 'hoje'; filter = 'all'; country = 'all'; unreadOnly = false; query = ''; dQuery = ''; limit = PAGE; $('#q').value = ''; $('#qClr').classList.remove('show'); render(); toast(isApp ? 'Dados apagados' : 'Dados de exemplo repostos'); break;
+    case 'resetBtn': S = isApp ? starter() : demo(); S.notify = { enabled: false, themes: [], keywords: [], interval: 30, quiet: true }; S.notified = {}; clearAllCaches(); fullLoading.clear(); fullTried.clear(); save(); syncNotifyConfig(); applySettings(); closeSheet(); tab = 'hoje'; filter = 'all'; country = 'all'; unreadOnly = false; query = ''; dQuery = ''; limit = PAGE; $('#q').value = ''; $('#qClr').classList.remove('show'); render(); toast(isApp ? 'Dados apagados' : 'Dados de exemplo repostos'); break;
   }
 });
 document.addEventListener('change', async e => {
@@ -2157,7 +2563,7 @@ document.addEventListener('change', async e => {
   }
 });
 document.addEventListener('keydown', e => {
-  const map = { intText: 'addInt', srcUrl: 'addSrc', muteText: 'addMute' };
+  const map = { intText: 'addInt', srcUrl: 'addSrc', muteText: 'addMute', nKw: 'addNKw' };
   if (e.key === 'Enter' && e.target.id === 'tq') $('#followTopic').click();
   if (e.key === 'Enter' && e.target.id === 'dq' && dQuery.trim().length >= 2) webSearch(dQuery.trim());
   if (e.key === 'Enter' && map[e.target.id]) $('#' + map[e.target.id]).click();
@@ -2248,14 +2654,25 @@ function greet(){
     if (ok) toast('Atualizado');
   });
 })();
+let refreshTimer = null;
+function restartRefreshTimer(){
+  if (!isApp) return;
+  clearInterval(refreshTimer);
+  refreshTimer = setInterval(() => refreshAll(true), (S.notify?.interval || 30) * 60e3);
+}
 if (window.__TAURI__ && /Android/i.test(navigator.userAgent)) document.documentElement.classList.add('android');
-load(); applySettings(); greet(); render();
+load(); applySettings(); greet(); render(); syncNotifBtn();
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden){ syncBgNotified(); window.__leituraCheckNotifOpen(); }
+});
 if (isApp){
   document.body.classList.add('is-app');
   // links externos abrem no navegador do sistema
   document.addEventListener('click', e => { const a = e.target.closest('a[target="_blank"]'); if (a){ e.preventDefault(); window.__TAURI__.opener?.openUrl(a.href); } }, true);
-  // atualizar ao abrir e a cada 30 minutos
-  refreshAll(true); setInterval(() => refreshAll(true), 30 * 60e3);
+  // sincronizar notificações em background, abrir eventual artigo tocado e atualizar feeds
+  syncBgNotified().then(() => { syncNotifyConfig(); refreshAll(true); });
+  restartRefreshTimer();
+  window.__leituraCheckNotifOpen();
 }
 </script>
 </body>
