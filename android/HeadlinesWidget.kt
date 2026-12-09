@@ -28,10 +28,14 @@ class HeadlinesWidget : AppWidgetProvider() {
             val v = RemoteViews(ctx.packageName, R.layout.headlines_widget)
             val titles = intArrayOf(R.id.t1, R.id.t2, R.id.t3, R.id.t4)
             val sources = intArrayOf(R.id.s1, R.id.s2, R.id.s3, R.id.s4)
+            for (i in 0 until 4) {
+                v.setViewVisibility(titles[i], View.GONE)
+                v.setViewVisibility(sources[i], View.GONE)
+            }
             var count = 0
             try {
                 val f = findData(ctx)
-                if (f != null) {
+                if (f != null && f.exists()) {
                     val o = JSONObject(f.readText())
                     v.setTextViewText(R.id.wtitle, o.optString("title", "Leitura"))
                     val arr = o.optJSONArray("items")
@@ -43,9 +47,6 @@ class HeadlinesWidget : AppWidgetProvider() {
                             v.setViewVisibility(titles[i], View.VISIBLE)
                             v.setViewVisibility(sources[i], View.VISIBLE)
                             count++
-                        } else {
-                            v.setViewVisibility(titles[i], View.GONE)
-                            v.setViewVisibility(sources[i], View.GONE)
                         }
                     }
                 }
