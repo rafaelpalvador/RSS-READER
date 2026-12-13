@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
 <title>Leitura</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -39,7 +40,7 @@
 html.android{--st:max(env(safe-area-inset-top,0px),40px);--sb:max(env(safe-area-inset-bottom,0px),14px)}
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--ui);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overscroll-behavior-y:contain}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--ui);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;overscroll-behavior-y:contain}
 body.locked{overflow:hidden}
 button,a,.erow,.hero,.mcard,.prow,.sq,.fcard,.gi.link{touch-action:manipulation}
 button{font:inherit;cursor:pointer;border:none;background:none;color:inherit;padding:0}
@@ -135,6 +136,8 @@ label.file input{display:none}
 .hero .media{aspect-ratio:16/10;position:relative;overflow:hidden;display:grid;place-items:center}
 .hero .media.noimg{aspect-ratio:21/9}
 .hero .media img,.mcover img,.thumb img,.rcover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+img.fade-img{opacity:0;transition:opacity .16s ease-out}
+img.fade-img.ok{opacity:1}
 .hero .media .fav{width:64px;height:64px;border-radius:16px;background:#fff;padding:10px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
 .hero .media .ini{font-family:var(--serif);font-size:64px;color:rgba(255,255,255,.92)}
 .hero .hb{padding:14px 16px 16px}
@@ -213,15 +216,18 @@ label.file input{display:none}
 .gi.col{flex-direction:column;align-items:stretch;gap:8px;padding:12px 16px}
 
 /* ---------- Leitor ---------- */
-.reader,.chan{position:fixed;inset:0;background:var(--bg);overflow-y:auto;overscroll-behavior:contain;transform:translate3d(100%,0,0);visibility:hidden;transition:transform .32s var(--ease),visibility 0s linear .32s}
+.reader,.chan{position:fixed;inset:0;background:var(--bg);overflow-y:auto;overscroll-behavior:contain;contain:layout style;transform:translate3d(100%,0,0);visibility:hidden;will-change:transform;transition:transform .2s var(--ease),visibility 0s linear .2s}
 .reader{z-index:20}.chan{z-index:19}
-.reader.open,.chan.open{transform:none;visibility:visible;transition:transform .32s var(--ease),visibility 0s}
+.reader.open,.chan.open{transform:translate3d(0,0,0);visibility:visible;transition:transform .2s var(--ease),visibility 0s}
 .progress{position:fixed;top:var(--st);left:0;right:0;height:2px;z-index:3;pointer-events:none}
 .progress i{display:block;height:100%;width:100%;background:var(--accent);transform-origin:0 50%;transform:scaleX(0);will-change:transform}
 .rbar{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:calc(8px + var(--st)) 14px 8px;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--line)}
+html.android .rbar,.reader.animating .rbar{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}
 .rbar .grp{display:flex;gap:8px}
 .rwrap{max-width:680px;margin:0 auto;padding:18px 20px calc(110px + var(--sb))}
 .rcover{aspect-ratio:16/9;border-radius:var(--r);position:relative;overflow:hidden;margin-bottom:18px;display:grid;place-items:center}
+.rcover.loading::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,.16) 50%,transparent 75%);background-size:200% 100%;animation:shimmer 1.1s linear infinite;pointer-events:none}
+@keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
 .rcover .ini{font-family:var(--serif);font-size:64px;color:rgba(255,255,255,.9)}
 .rmeta{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:var(--ink2);flex-wrap:wrap}
 .rmeta .chl{display:inline-flex;align-items:center;gap:6px;color:var(--accent)}
@@ -765,7 +771,7 @@ const followed = url => { ensureSrcIdx(); return folUrls.has(url); };
 
 function clearAllCaches(){
   srcSig = ''; artSig = ''; intSig = ''; muteSig = '';
-  normCache.clear(); scoreCache.clear(); sumCache.clear(); themeCache.clear(); tokCache.clear();
+  normCache.clear(); scoreCache.clear(); sumCache.clear(); themeCache.clear(); tokCache.clear(); kwWordCache.clear();
   for (const k in dupOf) delete dupOf[k];
 }
 
@@ -782,10 +788,22 @@ function load(){
   if ((S.cleanV || 0) < CLEAN_V){ S.articles.forEach(a => { a.content = cleanText(a.content); }); S.cleanV = CLEAN_V; save(); }
   clearAllCaches();
 }
-// guardar com atraso: juntar várias alterações numa só escrita (evita travões)
-let saveT = null;
-function saveNow(){ clearTimeout(saveT); saveT = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){ prune(300); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e2){} } }
-function save(){ if (!saveT) saveT = setTimeout(saveNow, 400); }
+// guardar em tempo ocioso: juntar várias alterações sem travar animações de abertura
+let saveT = null, saveIdle = null;
+function saveNow(){
+  clearTimeout(saveT); saveT = null;
+  if (saveIdle && window.cancelIdleCallback){ cancelIdleCallback(saveIdle); saveIdle = null; }
+  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch(e){ prune(300); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e2){} }
+}
+function save(){
+  if (saveT || saveIdle) return;
+  saveT = setTimeout(() => {
+    saveT = null;
+    if (window.requestIdleCallback) saveIdle = requestIdleCallback(() => { saveIdle = null; saveNow(); }, { timeout: 2200 });
+    else saveNow();
+  }, 1100);
+}
 window.addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 // manter só o que interessa: últimos 30 dias (e até 700 artigos), mais guardados e destacados
@@ -794,6 +812,10 @@ function prune(max = 700){
   const cut = Date.now() - 30 * DAY;
   S.articles = S.articles.filter(a => keep.has(a.id) || a.date > cut).sort((a, b) => b.date - a.date);
   if (S.articles.length > max) S.articles = S.articles.filter((a, i) => i < max || keep.has(a.id));
+  for (let i = 0; i < S.articles.length; i++){
+    const a = S.articles[i];
+    if (a.content && a.content.length > 28000) a.content = a.content.slice(0, 28000);
+  }
   const ids = new Set(S.articles.map(a => a.id));
   for (const k of Object.keys(S.read)) if (!ids.has(k)) delete S.read[k];
   if (S.notified){
@@ -839,7 +861,8 @@ function isMuted(a){
 }
 
 // Interesses pré-compilados (só recalcula quando a lista de interesses muda)
-let intSig = '', parsedInts = [], allIntK = [];
+let intSig = '', parsedInts = [], allIntK = [], kwMinLen = 4, kwPrefix2 = new Set();
+const kwWordCache = new Map();
 const scoreCache = new Map(), sumCache = new Map();
 function ensureInterests(){
   const k = S.interests.map(i => i.id + '|' + i.text + '|' + (i.prio ? 1 : 0) + '|' + (i.notify ? 1 : 0)).join('\n');
@@ -847,6 +870,9 @@ function ensureInterests(){
   intSig = k;
   parsedInts = S.interests.map(i => ({ id: i.id, text: i.text, prio: i.prio, notify: !!i.notify, kws: keywords(i.text) }));
   allIntK = [...new Set(parsedInts.flatMap(i => i.kws))];
+  kwMinLen = allIntK.length ? Math.min(...allIntK.map(x => x.length)) : 4;
+  kwPrefix2 = new Set(allIntK.map(x => x.slice(0, 2)));
+  kwWordCache.clear();
   scoreCache.clear(); sumCache.clear();
 }
 // Pontuação rápida (lista): tokeniza título e conteúdo UMA só vez
@@ -921,13 +947,94 @@ function htmlToText(h){
   doc.querySelectorAll('script,style,noscript').forEach(n => n.remove());
   return (doc.body?.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
 }
+const TRACKER_IMG_RE = /(pixel\.wp\.com|feeds\.feedburner\.com\/~|doubleclick\.net|gravatar\.com\/avatar|\/(1x1|spacer|blank|pixel)\.(gif|png))/i;
 function absUrl(u, base){
   if (!u) return '';
-  u = u.trim();
-  if (!u || /^data:|^javascript:/i.test(u)) return '';
+  u = u.replace(/&(?:amp|#38|#x26);/gi, '&').trim();
+  if (!u || /^data:|^javascript:|^blob:/i.test(u)) return '';
   try { return base ? new URL(u, base).href : u; } catch(e){ return u; }
 }
-function firstImg(h, base){ const m = (h || '').match(/<img[^>]+src=["']([^"']+)/i); return m ? absUrl(m[1], base) : ''; }
+function cleanImgUrl(u, base){
+  const a = absUrl(u, base);
+  if (!a || !/^https?:\/\//i.test(a) || TRACKER_IMG_RE.test(a)) return '';
+  return a;
+}
+function pickSrcset(ss, base){
+  if (!ss) return '';
+  const cands = [];
+  for (const part of ss.split(',')){
+    const bits = part.trim().split(/\s+/);
+    const u = cleanImgUrl(bits[0], base);
+    if (!u) continue;
+    const wm = bits[1] && bits[1].match(/^(\d+)w$/i);
+    cands.push({ u, w: wm ? +wm[1] : 0 });
+  }
+  if (!cands.length) return '';
+  const good = cands.filter(c => c.w >= 480).sort((a, b) => a.w - b.w);
+  if (good.length) return good[0].u;
+  cands.sort((a, b) => b.w - a.w);
+  return cands[0].u;
+}
+function firstImg(h, base){
+  if (!h || !h.includes('<img')) return '';
+  const re = /<img\b([^>]+)>/gi;
+  let m, tries = 0;
+  while ((m = re.exec(h)) && tries++ < 8){
+    const attrs = m[1];
+    if (/\b(?:width|height)=["']?1["']?(?:\s|$)/i.test(attrs)) continue;
+    for (const name of ['data-src', 'data-lazy-src', 'data-original', 'data-actualsrc', 'src']){
+      const am = attrs.match(new RegExp(`\\b${name}=["']([^"']+)["']`, 'i'));
+      if (am){ const u = cleanImgUrl(am[1], base); if (u) return u; }
+    }
+    const sm = attrs.match(/\b(?:data-srcset|srcset)=["']([^"']+)["']/i);
+    if (sm){ const u = pickSrcset(sm[1], base); if (u) return u; }
+  }
+  return '';
+}
+function pickMediaImg(it, base){
+  const cands = [], seen = new Set();
+  const push = (raw, w) => {
+    const u = cleanImgUrl(raw, base);
+    if (!u || seen.has(u)) return;
+    seen.add(u);
+    cands.push({ u, w: +w || 0 });
+  };
+  for (const e of it.getElementsByTagName('enclosure')){
+    const tp = (e.getAttribute('type') || '').toLowerCase(), u = e.getAttribute('url') || '';
+    if (tp.startsWith('image/') || (!tp && /\.(jpe?g|png|webp|avif|gif)(\?|$)/i.test(u))) push(u, e.getAttribute('width'));
+  }
+  const mediaEls = [
+    ...it.getElementsByTagName('media:content'),
+    ...it.getElementsByTagNameNS('*', 'content'),
+    ...it.getElementsByTagName('media:thumbnail'),
+    ...it.getElementsByTagNameNS('*', 'thumbnail')
+  ];
+  for (const el of mediaEls){
+    const u = el.getAttribute('url');
+    if (!u) continue;
+    const med = (el.getAttribute('medium') || '').toLowerCase();
+    const tp = (el.getAttribute('type') || '').toLowerCase();
+    if (med === 'video' || med === 'audio' || tp.startsWith('video/') || tp.startsWith('audio/')) continue;
+    push(u, el.getAttribute('width'));
+  }
+  for (const l of it.getElementsByTagName('link')){
+    if ((l.getAttribute('rel') || '').toLowerCase() === 'enclosure'){
+      const tp = (l.getAttribute('type') || '').toLowerCase(), href = l.getAttribute('href') || '';
+      if (tp.startsWith('image/') || (!tp && /\.(jpe?g|png|webp|avif|gif)(\?|$)/i.test(href))) push(href, 0);
+    }
+  }
+  const itunes = it.getElementsByTagName('itunes:image')[0] || it.getElementsByTagNameNS('*', 'image')[0];
+  if (itunes) push(itunes.getAttribute('href') || itunes.getElementsByTagName('url')[0]?.textContent || '', 0);
+  if (!cands.length) return '';
+  const withW = cands.filter(c => c.w > 0);
+  if (withW.length){
+    const good = withW.filter(c => c.w >= 480).sort((a, b) => a.w - b.w);
+    if (good.length) return good[0].u;
+    withW.sort((a, b) => b.w - a.w);
+    return withW[0].u;
+  }
+  return cands[0].u;
+}
 function parseFeed(xmlText, src){
   const xml = domParser.parseFromString(xmlText, 'text/xml');
   if (xml.querySelector('parsererror')) throw new Error('XML inválido');
@@ -935,20 +1042,18 @@ function parseFeed(xmlText, src){
   const now = Date.now();
   const items = [...xml.querySelectorAll('item, entry')].slice(0, 30).map(it => {
     const g = (tag, local) => it.getElementsByTagName(tag)[0]?.textContent || (local ? it.getElementsByTagNameNS('*', local)[0]?.textContent : '') || '';
-    const raw = g('content:encoded', 'encoded') || g('content') || g('description') || g('summary');
+    const htmlFields = [g('content:encoded', 'encoded'), g('content'), g('description'), g('summary')].filter(Boolean);
+    const raw = htmlFields[0] || '';
     const links = [...it.getElementsByTagName('link')];
     const linkEl = links.find(l => (l.getAttribute('rel') || 'alternate') === 'alternate' && (l.getAttribute('href') || l.textContent.trim())) || links[0];
     const link = absUrl(linkEl?.getAttribute('href') || linkEl?.textContent || '', src.url);
-    const encEl = [...it.getElementsByTagName('enclosure')].find(e => {
-      const tp = e.getAttribute('type') || '', u = e.getAttribute('url') || '';
-      return tp.startsWith('image/') || (!tp && /\.(jpe?g|png|webp|avif|gif)(\?|$)/i.test(u));
-    });
-    const mediaEl = it.getElementsByTagName('media:content')[0] || it.getElementsByTagNameNS('*', 'content')[0]
-      || it.getElementsByTagName('media:thumbnail')[0] || it.getElementsByTagNameNS('*', 'thumbnail')[0];
-    const enc = absUrl(encEl?.getAttribute('url') || mediaEl?.getAttribute('url') || '', link || src.url);
+    const base = link || src.url;
+    let img = pickMediaImg(it, base);
+    if (!img) for (const hf of htmlFields){ img = firstImg(hf, base); if (img) break; }
     let d = Date.parse(g('pubDate') || g('updated') || g('published') || g('dc:date', 'date'));
     if (isNaN(d) || d > now + DAY) d = now;
-    return { id: uid(), sourceId: src.id, title: htmlToText(g('title')), url: link, date: d, content: cleanText(htmlToText(raw)), image: enc || firstImg(raw, link || src.url) };
+    const content = cleanText(htmlToText(raw)).slice(0, 28000);
+    return { id: uid(), sourceId: src.id, title: htmlToText(g('title')), url: link, date: d, content, image: img };
   }).filter(a => a.title);
   return { title, items };
 }
@@ -1006,6 +1111,42 @@ const grad = (c, seed = 0) => `background:linear-gradient(${120 + seed % 40}deg,
 function shade(hex, p){ const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = n >> 8 & 255, b = n & 255; const f = v => Math.max(0, Math.min(255, Math.round(v + (p / 100) * (p > 0 ? 255 - v : v)))); return '#' + [f(r), f(g), f(b)].map(v => v.toString(16).padStart(2, '0')).join(''); }
 const hash = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3400); }
+// Pré-aquecimento de imagens em memória (evita espera ao abrir o artigo)
+const warmImgs = new Map();
+function warmImage(u){
+  if (!u || warmImgs.has(u) || typeof Image === 'undefined') return;
+  if (warmImgs.size >= 48) warmImgs.delete(warmImgs.keys().next().value);
+  const im = new Image();
+  im.referrerPolicy = 'no-referrer';
+  im.decoding = 'async';
+  im.src = u;
+  warmImgs.set(u, im);
+}
+function imgTag(u, opts = {}){
+  if (!u) return '';
+  const attrs = [
+    `src="${esc(u)}"`,
+    'alt=""',
+    'class="fade-img"',
+    'referrerpolicy="no-referrer"',
+    'decoding="async"',
+    opts.high ? 'fetchpriority="high"' : (opts.eager ? '' : 'loading="lazy"'),
+    opts.w ? `width="${opts.w}"` : '',
+    opts.h ? `height="${opts.h}"` : '',
+    `onload="this.classList.add('ok');this.parentElement?.classList.remove('loading')"`,
+    `onerror="this.parentElement?.classList.remove('loading');this.remove()"`
+  ].filter(Boolean).join(' ');
+  return `<img ${attrs}>`;
+}
+function markReadyImgs(root){
+  if (!root) return;
+  root.querySelectorAll('img.fade-img').forEach(im => {
+    if (im.complete && im.naturalWidth > 0){
+      im.classList.add('ok');
+      im.parentElement?.classList.remove('loading');
+    }
+  });
+}
 const ICON = {
   bm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
   bmOn: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
@@ -1016,11 +1157,11 @@ const ICON = {
   aa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19 8 6l5 13M4.8 15h6.4M15 19l3-8 3 8M15.8 17h4.4"/></svg>',
   md: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>'
 };
-function thumb(a, cls = 'thumb'){
+function thumb(a, cls = 'thumb', eager = false){
   const s = src(a.sourceId);
-  return `<div class="${cls}" style="${grad(s.color, hash(a.id))}">${esc(s.name[0])}${a.image ? `<img src="${esc(a.image)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>`;
+  return `<div class="${cls}" style="${grad(s.color, hash(a.id))}">${esc(s.name[0])}${imgTag(a.image, { eager, w: 78, h: 78 })}</div>`;
 }
-function artCard(a){
+function artCard(a, eager = false){
   const r = scoreArt(a), s = src(a.sourceId);
   const top = r.matched[0];
   return `<div class="erow ${S.read[a.id] ? 'read' : ''}" data-open="${a.id}">
@@ -1034,13 +1175,13 @@ function artCard(a){
         <button class="bm ${S.saved[a.id] ? 'on' : ''}" data-save="${a.id}" title="Guardar">${S.saved[a.id] ? ICON.bmOn : ICON.bm}</button>
       </div>
     </div>
-    ${thumb(a)}
+    ${thumb(a, 'thumb', eager)}
   </div>`;
 }
-function miniCard(x){
+function miniCard(x, i = 0){
   const s = src(x.a.sourceId);
   return `<div class="mcard" data-open="${x.a.id}">
-    <div class="mcover" style="${grad(s.color, hash(x.a.id))}">${esc(s.name[0])}${x.a.image ? `<img src="${esc(x.a.image)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>
+    <div class="mcover" style="${grad(s.color, hash(x.a.id))}">${esc(s.name[0])}${imgTag(x.a.image, { eager: i < 2 })}</div>
     <div class="mbody"><div class="src chl" data-chan="${x.a.sourceId}"><span class="dot" style="background:${s.color}"></span>${esc(s.name)}</div><b>${esc(x.a.title)}</b></div>
   </div>`;
 }
@@ -1116,7 +1257,7 @@ const NETWORKS = [
 ];
 function logo(o, cls = 'lg'){
   const site = siteOf(o), c = TYPE_COLOR[o.type] === '#16141b' ? PALETTE[hash(o.name) % PALETTE.length] : TYPE_COLOR[o.type];
-  return `<div class="${cls}" style="${grad(c, hash(o.name))}"><span>${esc(o.name[0])}</span>${site ? `<img src="https://www.google.com/s2/favicons?domain=${esc(site)}&sz=128" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>`;
+  return `<div class="${cls}" style="${grad(c, hash(o.name))}"><span>${esc(o.name[0])}</span>${site ? `<img src="https://www.google.com/s2/favicons?domain=${esc(site)}&sz=128" alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>`;
 }
 const plus = o => followed(o.url) ? `<button class="plus done" data-follow="${o.idx}" title="A seguir">✓</button>` : `<button class="plus" data-follow="${o.idx}" title="Seguir">＋</button>`;
 const secHead = (t, action, sub) => `<div class="dsec"><div><h3>${t}</h3>${sub ? `<small>${sub}</small>` : ''}</div>${action ? `<button class="seeall" ${action}>Ver tudo</button>` : ''}</div>`;
@@ -1158,7 +1299,7 @@ function discoverHome(){
 
     ${secHead('Grupos de media', '')}
     <div class="nets">${NETWORKS.map((n, i) => `<button class="net" data-net="${i}">
-      <div class="ncirc" style="${n.emoji ? grad(n.color, i) : 'background:#fff'}">${n.emoji ? `<span>${n.emoji}</span>` : `<span style="color:#16141b">${esc(n.name[0])}</span><img src="https://www.google.com/s2/favicons?domain=${n.site}&sz=128" alt="" loading="lazy" decoding="async" onerror="this.remove()">`}</div>
+      <div class="ncirc" style="${n.emoji ? grad(n.color, i) : 'background:#fff'}">${n.emoji ? `<span>${n.emoji}</span>` : `<span style="color:#16141b">${esc(n.name[0])}</span><img src="https://www.google.com/s2/favicons?domain=${n.site}&sz=128" alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.remove()">`}</div>
       <b>${esc(n.name)}</b><small>${esc(n.sub)}</small></button>`).join('')}</div>
 
     ${gems.length ? `${secHead('💎 Joias escondidas', 'data-gemtoggle', 'Bons e pouco conhecidos')}
@@ -1248,12 +1389,22 @@ function followOutlet(o, quiet){
 
 /* ================= Descobrir sites na web ================= */
 // No app instalado usa o plugin HTTP do Tauri (sem bloqueios de CORS). Timeout evita travões em feeds lentos.
-async function xfetch(url, opt = {}, timeoutMs = 12000){
-  const fn = window.__TAURI__?.http?.fetch || fetch;
+async function xfetch(url, opt = {}, timeoutMs = 10000){
+  const tauriFetch = window.__TAURI__?.http?.fetch;
+  const fn = tauriFetch || fetch;
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  const reqOpt = ctrl ? { ...opt, signal: ctrl.signal } : { ...opt };
+  if (tauriFetch){
+    reqOpt.headers = {
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+      ...(opt.headers || {})
+    };
+  }
   try {
-    return await fn(url, ctrl ? { ...opt, signal: ctrl.signal } : opt);
+    return await fn(url, reqOpt);
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -1433,7 +1584,7 @@ function renderChan(){
   const body = chan.state === 'loading' ? '<div class="wload" style="padding:40px"><i></i><i></i><i></i></div>'
     : chan.state === 'offline' ? `<div class="empty"><div class="big">📡</div>${isApp ? 'Não consegui carregar as notícias deste canal agora.' : 'No protótipo a internet está bloqueada. No app instalado, aqui aparecem as últimas notícias do canal antes de o seguires.'}</div>`
     : !arts.length ? `<div class="empty"><div class="big">🗞️</div>Ainda não há notícias deste canal.<br>Toca em ↻ para atualizar.</div>`
-    : `<div class="elist">${arts.map(artCard).join('')}</div>`;
+    : `<div class="elist">${arts.map((a, i) => artCard(a, i < 6)).join('')}</div>`;
   readingList = arts.map(a => a.id);
   $('#chanIn').innerHTML = `
     <div class="cban" style="${grad(s.color, hash(s.name))}">
@@ -1441,7 +1592,7 @@ function renderChan(){
       <button class="ibtn" data-chanrefresh title="Atualizar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg></button></div>
     </div>
     <div class="cwrap">
-      <div class="clogo" style="${grad(s.color, 7)}">${esc(s.name[0])}${dom ? `<img src="https://www.google.com/s2/favicons?domain=${esc(dom)}&sz=128" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>
+      <div class="clogo" style="${grad(s.color, 7)}">${esc(s.name[0])}${dom ? `<img src="https://www.google.com/s2/favicons?domain=${esc(dom)}&sz=128" alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</div>
       <h1>${esc(s.name)}</h1>
       <div class="cmeta">${s.cc ? `${flag(s.cc)} ${cname(s.cc)}` : ''}${cats.length ? ' · ' + cats.join(', ') : ''}${!chan.preview || chan.state === 'ok' ? ` · ${arts.length} ${arts.length === 1 ? 'notícia' : 'notícias'}` : ''}</div>
       ${(s.desc || o?.desc) ? `<p class="cdesc">${esc(s.desc || o.desc)}</p>` : ''}
@@ -1453,6 +1604,7 @@ function renderChan(){
       <div class="seg"><button data-chanmode="recentes" class="${chanMode === 'recentes' ? 'on' : ''}">Mais recentes</button><button data-chanmode="parati" class="${chanMode === 'parati' ? 'on' : ''}">Para ti</button></div>
       ${body}
     </div>`;
+  markReadyImgs($('#chanIn'));
 }
 async function chanRefresh(){
   if (!chan) return; const s = chan.src; toast('A atualizar ' + s.name + '…');
@@ -1602,11 +1754,12 @@ function renderFeedChunk(state, count){
   while (state.gIdx < state.groups.length && added < count){
     const [title, xs] = state.groups[state.gIdx];
     const take = xs.slice(state.iIdx, state.iIdx + (count - added));
+    const base = state.shown;
     if (state.iIdx === 0){
-      html += `<div class="group-h">${title}</div><div class="elist" data-grp="${state.gIdx}">${take.map(x => artCard(x.a)).join('')}</div>`;
+      html += `<div class="group-h">${title}</div><div class="elist" data-grp="${state.gIdx}">${take.map((x, idx) => artCard(x.a, base + idx < 6)).join('')}</div>`;
     } else {
       const container = document.querySelector(`#feedList .elist[data-grp="${state.gIdx}"]`);
-      if (container) container.insertAdjacentHTML('beforeend', take.map(x => artCard(x.a)).join(''));
+      if (container) container.insertAdjacentHTML('beforeend', take.map(x => artCard(x.a, false)).join(''));
     }
     state.iIdx += take.length;
     state.shown += take.length;
@@ -1620,6 +1773,7 @@ function appendMore(){
   const fl = $('#feedList'); if (!fl) return;
   const html = renderFeedChunk(hojeState, PAGE);
   if (html) fl.insertAdjacentHTML('beforeend', html);
+  markReadyImgs(fl);
   const more = document.getElementById('more');
   if (hojeState.shown >= hojeState.total){
     if (more) more.outerHTML = `<div class="end"><b>Estás em dia</b><span>Sem pressa — os artigos ficam aqui à tua espera.</span></div>`;
@@ -1666,7 +1820,7 @@ const views = {
     <div class="themes">${THEMES.map(([k, n]) => `<button class="${theme === k ? 'on' : ''}" data-theme-tab="${k}">${n}</button>`).join('')}</div>
     ${hero ? `
       <div class="hero ${hero.a.image ? '' : 'hero-noimg'}" data-open="${hero.a.id}">
-        <div class="media ${hero.a.image ? '' : 'noimg'}" style="${grad(hs.color, 3)}">${hero.a.image ? `<img src="${esc(hero.a.image)}" alt="" decoding="async" onerror="this.remove()">` : `<span class="ini">${esc(hs.name[0])}</span>`}</div>
+        <div class="media ${hero.a.image ? '' : 'noimg'}" style="${grad(hs.color, 3)}"><span class="ini">${esc(hs.name[0])}</span>${imgTag(hero.a.image, { high: true })}</div>
         <div class="hb">
           <div class="kicker"><span class="acc">Para ti</span><span>·</span><span class="chl" data-chan="${hero.a.sourceId}">${esc(hs.name)}</span></div>
           <h3>${esc(hero.a.title)}</h3>
@@ -1674,7 +1828,7 @@ const views = {
           <div class="meta">${ago(hero.a.date)} · ${hero.r.mins} min de leitura</div>
         </div>
       </div>` : ''}
-    ${picks.length ? `<div class="sec"><h2>Também para ti</h2></div><div class="carousel">${picks.map(miniCard).join('')}</div>` : ''}
+    ${picks.length ? `<div class="sec"><h2>Também para ti</h2></div><div class="carousel">${picks.map((x, i) => miniCard(x, i)).join('')}</div>` : ''}
     <div class="feedbar">
       <div class="seg">
         <button data-mode="parati" class="${mode === 'parati' ? 'on' : ''}">Para ti</button>
@@ -1735,7 +1889,7 @@ const views = {
       <button data-lib="guardados" class="${libMode === 'guardados' ? 'on' : ''}">Guardados · ${saved.length}</button>
       <button data-lib="destaques" class="${libMode === 'destaques' ? 'on' : ''}">Destaques · ${hls.length}</button>
     </div>
-    ${libMode === 'guardados' ? (saved.length ? `<div class="elist" style="margin:8px 0 12px">${saved.map(artCard).join('')}</div>` + `<button class="btn soft block" id="copyAll">${ICON.md.replace('<svg', '<svg width="18"')} Copiar tudo para o Marginália</button>`
+    ${libMode === 'guardados' ? (saved.length ? `<div class="elist" style="margin:8px 0 12px">${saved.map((a, i) => artCard(a, i < 6)).join('')}</div>` + `<button class="btn soft block" id="copyAll">${ICON.md.replace('<svg', '<svg width="18"')} Copiar tudo para o Marginália</button>`
       : `<div class="empty"><div class="big">🔖</div>Toca no marcador de um artigo para o guardar.</div>`)
     : (hls.length ? hls.map(h => { const a = findArt(h.articleId); return `
       <div class="hlcard"><q>${esc(h.text)}</q>
@@ -1748,6 +1902,7 @@ const views = {
 function render(animate){
   const v = $('#view');
   v.innerHTML = views[tab]();
+  markReadyImgs(v);
   if (animate){ v.classList.remove('view-in'); void v.offsetWidth; v.classList.add('view-in'); }
   $('#title').textContent = $('#tbTitle').textContent = TITLES[tab];
   observeMore();
@@ -1780,14 +1935,35 @@ window.addEventListener('popstate', e => {
 });
 
 /* ================= Leitor ================= */
-let current = null, speaking = false, speakSeq = 0;
-const fullLoading = new Set(), fullTried = new Set();
+let current = null, speaking = false, speakSeq = 0, readerAnimT = null, prefetchT = null;
+const fullLoading = new Set(), fullTried = new Set(), fullPromises = new Map();
 const MARK_RE = (() => { try { return new RegExp('(<[^>]+>|&(?:#\\d+|#x[\\da-fA-F]+|[a-zA-Z]+);)|([\\p{L}\\p{N}]+)', 'gu'); } catch(e){ return /(<[^>]+>|&(?:#\d+|#x[\da-fA-F]+|[a-zA-Z]+);)|([A-Za-zÀ-ÿ0-9]+)/g; } })();
 function markText(text, kws, hls){
   let h = esc(text);
   for (const x of hls){ const e = esc(x.text); if (e && h.includes(e)) h = h.split(e).join(`<mark class="hl">${e}</mark>`); }
-  if (kws.length) h = h.replace(MARK_RE, (m, skip, w) => skip ? skip : (kws.some(k => stem(norm(w)).startsWith(k)) ? `<mark class="kw">${w}</mark>` : w));
-  return h;
+  if (!kws.length) return h;
+  const useCache = kws === allIntK;
+  const minL = useCache ? kwMinLen : 4;
+  return h.replace(MARK_RE, (m, skip, w) => {
+    if (skip || !w || w.length < minL) return skip || w;
+    if (useCache){
+      let hit = kwWordCache.get(w);
+      if (hit === undefined){
+        const n = norm(w);
+        if (kwPrefix2.has(n.slice(0, 2))){
+          const st = stem(n);
+          hit = false;
+          for (let i = 0; i < kws.length; i++){ if (st.startsWith(kws[i])){ hit = true; break; } }
+        } else hit = false;
+        if (kwWordCache.size > 4000) kwWordCache.clear();
+        kwWordCache.set(w, hit);
+      }
+      return hit ? `<mark class="kw">${w}</mark>` : w;
+    }
+    const st = stem(norm(w));
+    for (let i = 0; i < kws.length; i++) if (st.startsWith(kws[i])) return `<mark class="kw">${w}</mark>`;
+    return w;
+  });
 }
 function paragraphs(t){
   if (!t) return [];
@@ -1798,81 +1974,245 @@ function fullBarHtml(a){
   if (!a.url || a.full) return '';
   return `<div class="fullbar" id="fullBar">${fullLoading.has(a.id) ? '<span class="wload" style="padding:0"><i></i><i></i><i></i></span> A carregar o artigo completo do site…' : `<span>📄 Este feed pode mostrar só um resumo.</span><button class="pill acc" data-full="${a.id}">Carregar texto completo</button>`}</div>`;
 }
+function boxesHtml(r){
+  return `${r.summary.length ? `<div class="box sum"><h4>Em 30 segundos</h4><ul>${r.summary.map(x => `<li>${markText(x, r.allK, [])}</li>`).join('')}</ul></div>` : ''}${r.answers.length ? `<div class="box ans"><h4>O que querias saber</h4>${r.answers.map(x => `<div class="q">${esc(x.q)}</div><div class="a">${markText(x.a, r.allK, [])}</div>`).join('')}</div>` : ''}`;
+}
+function injectCoverImg(id, url){
+  if (!url) return;
+  warmImage(url);
+  if (current === id){
+    const cov = $('#rCover');
+    if (cov && !cov.querySelector('img')){
+      cov.classList.add('loading');
+      cov.insertAdjacentHTML('beforeend', imgTag(url, { high: true }));
+      markReadyImgs(cov);
+    }
+  }
+  // Atualiza também miniatura na lista se ainda não tinha imagem
+  document.querySelectorAll(`[data-open="${CSS.escape(id)}"] .thumb, [data-open="${CSS.escape(id)}"] .mcover`).forEach(el => {
+    if (!el.querySelector('img')){
+      el.insertAdjacentHTML('beforeend', imgTag(url, { eager: true }));
+      markReadyImgs(el);
+    }
+  });
+}
+function patchReaderContent(id){
+  if (current !== id) return;
+  const a = findArt(id); if (!a) return;
+  const r = analyse(a);
+  const hls = S.highlights.filter(h => h.articleId === id);
+  const minsEl = $('#rMins');
+  if (minsEl) minsEl.textContent = `· ${ago(a.date)} · ${r.mins} min`;
+  const boxes = $('#rBoxes');
+  if (boxes) boxes.innerHTML = boxesHtml(r);
+  const bar = $('#fullBar');
+  if (bar){
+    const nextBar = fullBarHtml(a);
+    if (nextBar) bar.outerHTML = nextBar;
+    else bar.remove();
+  }
+  const body = $('#rbody');
+  if (body) body.innerHTML = paragraphs(a.content).map(p => `<p>${markText(p, r.allK, hls)}</p>`).join('');
+  if (a.image) injectCoverImg(id, a.image);
+}
+function fillRelated(id, matchedIds){
+  if (current !== id || !matchedIds.size) return;
+  const box = $('#rRelated'); if (!box) return;
+  const list = pool.some(x => x.id === id) ? pool : S.articles;
+  const related = [];
+  for (let i = 0; i < list.length && related.length < 5; i++){
+    const x = list[i];
+    if (x.id === id) continue;
+    const ms = scoreArt(x).matched;
+    for (let j = 0; j < ms.length; j++){
+      if (matchedIds.has(ms[j].id)){ related.push(x); break; }
+    }
+  }
+  if (!related.length) return;
+  box.innerHTML = `<div class="divider">Também te pode interessar</div><div class="related">${related.map(x => `<div class="rc" data-open="${x.id}"><div class="src"><span class="dot" style="background:${src(x.sourceId).color}"></span>${esc(src(x.sourceId).name)}</div><b>${esc(x.title)}</b></div>`).join('')}</div>`;
+}
+function schedulePrefetchNext(id){
+  clearTimeout(prefetchT);
+  prefetchT = setTimeout(() => {
+    if (current !== id) return;
+    const nx = neighbour(id, 1);
+    if (!nx) return;
+    if (nx.image) warmImage(nx.image);
+    if (isApp && nx.url && !nx.full && !fullTried.has(nx.id) && !fullLoading.has(nx.id) && (nx.content || '').length < 1500 && S.settings.autoFull !== false){
+      loadFull(nx.id, true);
+    }
+  }, 380);
+}
 function openReader(id, keep){
   const a = findArt(id); if (!a) return;
+  if (keep && current === id){ patchReaderContent(id); return; }
   const wasOpen = !!current;
   current = id; S.read[id] = S.read[id] || Date.now(); save();
   if (!keep) stopSpeak();
+  if (a.image) warmImage(a.image);
   const r = analyse(a), s = src(a.sourceId);
   const hls = S.highlights.filter(h => h.articleId === id);
   const matchedIds = new Set(r.matched.map(n => n.id));
-  const related = matchedIds.size
-    ? (pool.some(x => x.id === id) ? pool : S.articles).filter(x => x.id !== id && scoreArt(x).matched.some(m => matchedIds.has(m.id))).slice(0, 5)
-    : [];
+  const nx = neighbour(id, 1);
   $('#rActions').innerHTML = `
     <button class="ibtn" id="speakBtn" style="color:${speaking ? 'var(--accent)' : ''}" title="Ouvir">${ICON.play}</button>
     <button class="ibtn" id="sizeBtn" title="Tamanho do texto">${ICON.aa}</button>
     <button class="ibtn" data-md="${id}" title="Copiar como Markdown">${ICON.md}</button>
     <button class="ibtn" data-save="${id}" style="color:${S.saved[id] ? 'var(--accent)' : 'inherit'}" title="Guardar">${S.saved[id] ? ICON.bmOn : ICON.bm}</button>`;
   $('#rwrap').innerHTML = `
-    <div class="rcover" style="${grad(s.color, hash(a.id))}"><span class="ini">${esc(s.name[0])}</span>${a.image ? `<img src="${esc(a.image)}" alt="" decoding="async" onerror="this.remove()">` : ''}</div>
-    <div class="rmeta"><span class="chl" ${a.sourceId ? `data-chan="${a.sourceId}"` : ''}>${esc(s.name)} ›</span> <span style="color:var(--muted);font-weight:500">· ${ago(a.date)} · ${r.mins} min</span></div>
+    <div class="rcover ${a.image ? 'loading' : ''}" id="rCover" style="${grad(s.color, hash(a.id))}"><span class="ini">${esc(s.name[0])}</span>${imgTag(a.image, { high: true })}</div>
+    <div class="rmeta"><span class="chl" ${a.sourceId ? `data-chan="${a.sourceId}"` : ''}>${esc(s.name)} ›</span> <span id="rMins" style="color:var(--muted);font-weight:500">· ${ago(a.date)} · ${r.mins} min</span></div>
     <h1>${esc(a.title)}</h1>
     ${r.matched.length ? `<div class="tags">${r.matched.map(m => `<span class="tg ${m.prio ? 'prio' : ''}">${m.prio ? '⚡ ' : ''}${esc(m.text)}</span>`).join('')}</div>` : ''}
-    ${r.summary.length ? `<div class="box sum"><h4>Em 30 segundos</h4><ul>${r.summary.map(x => `<li>${markText(x, r.allK, [])}</li>`).join('')}</ul></div>` : ''}
-    ${r.answers.length ? `<div class="box ans"><h4>O que querias saber</h4>${r.answers.map(x => `<div class="q">${esc(x.q)}</div><div class="a">${markText(x.a, r.allK, [])}</div>`).join('')}</div>` : ''}
+    <div id="rBoxes">${boxesHtml(r)}</div>
     <div class="divider">Artigo completo</div>
     ${dupOf[id]?.length ? `<div class="alsoin"><b>Também em:</b> ${dupOf[id].map(d => `<button class="pill" data-open="${d.id}">${esc(src(d.sourceId).name)}</button>`).join('')}</div>` : ''}
     ${fullBarHtml(a)}
     <div class="rbody" id="rbody">${paragraphs(a.content).map(p => `<p>${markText(p, r.allK, hls)}</p>`).join('')}</div>
     ${a.url ? `<p style="margin-top:20px"><a href="${esc(a.url)}" target="_blank" rel="noopener" class="btn soft block" style="text-decoration:none">Abrir no site ↗</a></p>` : ''}
-    ${(() => { const nx = neighbour(id, 1); return nx ? `<div class="nextcard" data-open="${nx.id}"><small>Próximo artigo →</small><b>${esc(nx.title)}</b><span>${esc(src(nx.sourceId).name)} · desliza para a esquerda</span></div>` : ''; })()}
-    ${related.length ? `<div class="divider">Também te pode interessar</div><div class="related">${related.map(x => `<div class="rc" data-open="${x.id}"><div class="src"><span class="dot" style="background:${src(x.sourceId).color}"></span>${esc(src(x.sourceId).name)}</div><b>${esc(x.title)}</b></div>`).join('')}</div>` : ''}`;
-  const rd = $('#reader'); rd.classList.add('open');
+    ${nx ? `<div class="nextcard" data-open="${nx.id}"><small>Próximo artigo →</small><b>${esc(nx.title)}</b><span>${esc(src(nx.sourceId).name)} · desliza para a esquerda</span></div>` : ''}
+    <div id="rRelated"></div>`;
+  markReadyImgs($('#rCover'));
+  const rd = $('#reader');
   if (!keep){ rd.scrollTop = 0; $('#prog').style.transform = 'scaleX(0)'; }
-  document.body.style.overflow = 'hidden';
-  if (!wasOpen) syncHistory();
-  syncReadUI(id);
-  // artigo curto no feed → ir buscar o texto completo automaticamente (só no app instalado)
-  if (isApp && a.url && !a.full && !fullTried.has(id) && !fullLoading.has(id) && (a.content || '').length < 1500 && S.settings.autoFull !== false) loadFull(id);
-}
-async function loadFull(id){
-  const a = findArt(id); if (!a || !a.url || fullLoading.has(id)) return;
-  fullLoading.add(id); fullTried.add(id);
-  const bar = current === id && $('#fullBar');
-  if (bar) bar.outerHTML = fullBarHtml(a);
-  let upgraded = false;
-  try {
-    const res = await xfetch(a.url);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const html = await res.text();
-    const r = extractArticle(html, a.url);
-    if (r.text.length > Math.max(400, (a.content || '').length)){
-      a.content = r.text; a.full = true;
-      if (!a.image && r.image) a.image = r.image;
-      upgraded = true; save();
-      if (current === id) toast('✓ Artigo completo carregado');
-    } else if (current === id) toast('Não encontrei mais texto neste site.');
-  } catch(e){ if (current === id) toast(isApp ? 'Não consegui abrir o site do artigo.' : 'No protótipo a internet está bloqueada.'); }
-  fullLoading.delete(id);
-  if (current === id){
-    if (upgraded){ const top = $('#reader').scrollTop; openReader(id, true); $('#reader').scrollTop = top; }
-    else { const b = $('#fullBar'); if (b) b.outerHTML = fullBarHtml(a); }
+  if (!wasOpen){
+    rd.classList.add('animating', 'open');
+    clearTimeout(readerAnimT);
+    readerAnimT = setTimeout(() => rd.classList.remove('animating'), 230);
+    syncHistory();
+  } else {
+    rd.classList.add('open');
   }
+  // Adia trabalho não-crítico para depois do 1º frame de abertura (zero engasgo ao tocar)
+  requestAnimationFrame(() => {
+    if (current !== id) return;
+    document.body.style.overflow = 'hidden';
+    syncReadUI(id);
+    if (matchedIds.size) setTimeout(() => fillRelated(id, matchedIds), 0);
+  });
+  // artigo curto no feed → ir buscar o texto completo automaticamente (só no app instalado)
+  if (isApp && a.url && !a.full && !fullTried.has(id) && !fullLoading.has(id) && (a.content || '').length < 1500 && S.settings.autoFull !== false) loadFull(id, false);
+  schedulePrefetchNext(id);
 }
-// "Readability" simples: encontra o bloco com mais parágrafos e devolve o texto limpo
+// Extrai og:image / twitter:image do <head> em <0.1ms sem precisar de DOMParser
+function fastMetaImage(html, base){
+  if (!html) return '';
+  const head = html.slice(0, 48000);
+  const pats = [
+    /<meta[^>]+(?:property|name)=["'](?:og:image:secure_url|og:image|twitter:image:src|twitter:image)["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image:secure_url|og:image|twitter:image:src|twitter:image)["']/i
+  ];
+  for (const re of pats){
+    const m = head.match(re);
+    if (m){ const u = cleanImgUrl(m[1], base); if (u) return u; }
+  }
+  return '';
+}
+async function loadFull(id, silent){
+  const a = findArt(id); if (!a || !a.url) return;
+  if (fullPromises.has(id)){
+    const bar = !silent && current === id && $('#fullBar');
+    if (bar) bar.outerHTML = fullBarHtml(a);
+    return fullPromises.get(id);
+  }
+  fullLoading.add(id); fullTried.add(id);
+  const bar = !silent && current === id && $('#fullBar');
+  if (bar) bar.outerHTML = fullBarHtml(a);
+  const task = (async () => {
+    let upgraded = false;
+    try {
+      const res = await xfetch(a.url, {}, 9000);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const html = await res.text();
+      // Mostra a imagem de capa imediatamente antes mesmo de fazer o parse do HTML completo
+      const fastImg = !a.image ? fastMetaImage(html, a.url) : '';
+      if (fastImg){
+        a.image = fastImg;
+        injectCoverImg(id, fastImg);
+      }
+      const r = extractArticle(html, a.url);
+      if (!a.image && r.image){
+        a.image = r.image;
+        injectCoverImg(id, r.image);
+      }
+      if (r.text.length > Math.max(400, (a.content || '').length)){
+        a.content = r.text.slice(0, 28000); a.full = true;
+        upgraded = true; save();
+        if (!silent && current === id) toast('✓ Artigo completo carregado');
+      } else if (!silent && current === id) toast('Não encontrei mais texto neste site.');
+      else if (fastImg) save();
+    } catch(e){ if (!silent && current === id) toast(isApp ? 'Não consegui abrir o site do artigo.' : 'No protótipo a internet está bloqueada.'); }
+    finally {
+      fullLoading.delete(id);
+      fullPromises.delete(id);
+    }
+    if (current === id){
+      if (upgraded) patchReaderContent(id);
+      else { const b = $('#fullBar'); if (b) b.outerHTML = fullBarHtml(a); }
+    }
+  })();
+  fullPromises.set(id, task);
+  return task;
+}
+// "Readability" rápida O(P): remove scripts/styles antes do parse e pontua pais diretamente a partir dos <p>
+const STRIP_HTML_RE = /<(script|style|svg|noscript|iframe|template)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi;
+const JUNK_TAGS = new Set(['NAV','HEADER','FOOTER','ASIDE','FORM','BUTTON','INS','FIGCAPTION','TEMPLATE','SCRIPT','STYLE','NOSCRIPT','SVG','IFRAME']);
+const JUNK_ATTR_RE = /(?:^|[\s_-])(share|social|related|newsletter|comments?|advert|banner|publicidad|sponsor|patrocin|promo|outbrain|taboola|read-?more|leia-mais|leia-tambem|saiba-mais|recommend|paywall|ads?)(?:$|[\s_-])/i;
 function extractArticle(html, base){
-  const doc = domParser.parseFromString(html, 'text/html');
-  const rawImg = doc.querySelector('meta[property="og:image"]')?.content || '';
-  const image = absUrl(rawImg, base);
-  doc.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,iframe,svg,button,ins,figcaption,.share,.social,.related,.newsletter,.comments,[class*="advert"],[class*="banner"],[class*="publicidade"],[class*="publicidad"],[class*="sponsor"],[class*="patrocin"],[class*="promo"],[class*="outbrain"],[class*="taboola"],[class*="read-more"],[class*="readmore"],[class*="leia-mais"],[class*="leia-tambem"],[class*="saiba-mais"],[class*="recommend"],[class*="paywall"],[id*="comment"],[id*="ad-"],[id^="ad"],[class^="ad-"],[class*=" ad-"],[class*="ads"],[data-ad],[aria-label*="ublicidade"],[aria-label*="dvertisement"]').forEach(n => n.remove());
-  let best = doc.querySelector('article'), bestScore = 0;
-  const score = el => [...el.querySelectorAll(':scope > p, :scope > div > p, :scope > section > p')].reduce((s, p) => s + Math.min(p.textContent.trim().length, 600), 0);
-  if (best) bestScore = score(best) * 1.3;
-  doc.querySelectorAll('main, article, section, div').forEach(el => { const s = score(el); if (s > bestScore){ bestScore = s; best = el; } });
+  const imageFromHead = fastMetaImage(html, base);
+  const slim = (html || '').replace(STRIP_HTML_RE, '');
+  const doc = domParser.parseFromString(slim, 'text/html');
+  const junkMemo = new WeakMap();
+  const isJunkEl = el => {
+    let cur = el;
+    const chain = [];
+    let res = false;
+    while (cur && cur.nodeType === 1 && cur.tagName !== 'BODY' && cur.tagName !== 'HTML'){
+      const cached = junkMemo.get(cur);
+      if (cached !== undefined){ res = cached; break; }
+      chain.push(cur);
+      if (JUNK_TAGS.has(cur.tagName) || cur.hasAttribute('data-ad')){ res = true; break; }
+      const cls = typeof cur.className === 'string' ? cur.className : '';
+      const id = cur.id || '';
+      const aria = cur.getAttribute('aria-label') || '';
+      if ((cls && JUNK_ATTR_RE.test(cls)) || (id && JUNK_ATTR_RE.test(id)) || (aria && /ublicidade|dvertisement/i.test(aria))){
+        res = true; break;
+      }
+      cur = cur.parentElement;
+    }
+    for (let i = 0; i < chain.length; i++) junkMemo.set(chain[i], res);
+    return res;
+  };
+  const scores = new Map();
+  const ps = doc.querySelectorAll('p');
+  for (let i = 0; i < ps.length; i++){
+    const p = ps[i];
+    if (isJunkEl(p)) continue;
+    const len = p.textContent.trim().length;
+    if (len < 30) continue;
+    const pts = Math.min(len, 600);
+    const par = p.parentElement;
+    if (par && par.tagName !== 'BODY'){
+      scores.set(par, (scores.get(par) || 0) + pts);
+      const gp = par.parentElement;
+      if (gp && gp.tagName !== 'BODY' && gp.tagName !== 'HTML'){
+        scores.set(gp, (scores.get(gp) || 0) + pts * 0.6);
+      }
+    }
+  }
+  let best = null, bestScore = 0;
+  for (const [el, sc] of scores){
+    const mult = el.tagName === 'ARTICLE' ? 1.3 : el.tagName === 'MAIN' ? 1.15 : 1;
+    const total = sc * mult;
+    if (total > bestScore){ bestScore = total; best = el; }
+  }
+  if (!best) best = doc.querySelector('article, main');
+  let image = imageFromHead;
   if (!best) return { text: '', image };
+  if (!image) image = firstImg(best.innerHTML, base);
   const seen = new Set(), out = [];
   best.querySelectorAll('p, h2, h3, blockquote, li').forEach(el => {
+    if (isJunkEl(el)) return;
     const t = el.textContent.replace(/\s+/g, ' ').trim();
     const min = el.tagName === 'LI' ? 30 : el.tagName[0] === 'H' ? 8 : 45;
     if (t.length < min || seen.has(t)) return; seen.add(t);
@@ -1886,8 +2226,9 @@ let readingList = [];
 function neighbour(id, dir){ const i = readingList.indexOf(id); if (i < 0) return null; return findArt(readingList[i + dir]) || null; }
 function goNeighbour(dir){
   const nx = neighbour(current, dir); if (!nx) { toast(dir > 0 ? 'É o último artigo da lista' : 'É o primeiro artigo da lista'); return; }
-  const w = $('#rwrap'); w.style.transition = 'transform .16s var(--ease), opacity .16s'; w.style.transform = `translate3d(${dir > 0 ? -36 : 36}px,0,0)`; w.style.opacity = '0';
-  setTimeout(() => { stopSpeak(); openReader(nx.id); w.style.transition = 'none'; w.style.transform = `translate3d(${dir > 0 ? 36 : -36}px,0,0)`; requestAnimationFrame(() => { w.style.transition = 'transform .18s var(--ease), opacity .18s'; w.style.transform = ''; w.style.opacity = '1'; }); }, 155);
+  if (nx.image) warmImage(nx.image);
+  const w = $('#rwrap'); w.style.transition = 'transform .14s var(--ease), opacity .14s'; w.style.transform = `translate3d(${dir > 0 ? -32 : 32}px,0,0)`; w.style.opacity = '0';
+  setTimeout(() => { stopSpeak(); openReader(nx.id); w.style.transition = 'none'; w.style.transform = `translate3d(${dir > 0 ? 32 : -32}px,0,0)`; requestAnimationFrame(() => { w.style.transition = 'transform .16s var(--ease), opacity .16s'; w.style.transform = ''; w.style.opacity = '1'; }); }, 140);
 }
 (() => { let x0, y0, t0; const r = document.getElementById('reader');
   r.addEventListener('touchstart', e => { if (window.getSelection()?.toString()) return; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); }, { passive: true });
@@ -1897,7 +2238,12 @@ function goNeighbour(dir){
 function closeReader(fromPop, skipSync){
   if (!current) return;
   const closedId = current;
-  $('#reader').classList.remove('open');
+  clearTimeout(prefetchT);
+  const rd = $('#reader');
+  rd.classList.add('animating');
+  rd.classList.remove('open');
+  clearTimeout(readerAnimT);
+  readerAnimT = setTimeout(() => rd.classList.remove('animating'), 230);
   if (!chan) document.body.style.overflow = '';
   stopSpeak(); current = null; $('#hlBtn').classList.remove('show');
   if (!fromPop && !skipSync) syncHistory();
@@ -1963,7 +2309,7 @@ $('#hlBtn').addEventListener('click', () => {
   if (!t || !current) return;
   S.highlights.push({ id: uid(), articleId: current, text: t, date: Date.now() }); save();
   window.getSelection().removeAllRanges(); $('#hlBtn').classList.remove('show');
-  const top = $('#reader').scrollTop; openReader(current, true); $('#reader').scrollTop = top; toast('✦ Destaque guardado na Biblioteca');
+  patchReaderContent(current); toast('✦ Destaque guardado na Biblioteca');
 });
 
 /* ================= Markdown / copiar ================= */
@@ -2145,12 +2491,13 @@ function showGNotifBanner(p){
         <h4>${esc(p.title)}</h4>
         ${p.snippet ? `<p>${esc(p.snippet)}</p>` : ''}
       </div>
-      <div class="gnotif-th" style="${grad(p.color || '#ff5b36', hash(p.title))}">${esc((p.source || 'L')[0])}${p.image ? `<img src="${esc(p.image)}" alt="" decoding="async" onerror="this.remove()">` : ''}</div>
+      <div class="gnotif-th" style="${grad(p.color || '#ff5b36', hash(p.title))}">${esc((p.source || 'L')[0])}${imgTag(p.image, { eager: true, w: 58, h: 58 })}</div>
     </div>
     <div class="gnotif-act">
       <span data-gn-open>Ler artigo</span>
       ${p.id ? `<span data-gn-save>${S.saved[p.id] ? '✓ Guardado' : 'Guardar'}</span>` : ''}
     </div>`;
+  markReadyImgs(el);
   const dismiss = () => {
     clearTimeout(tm);
     el.classList.add('out');
@@ -2406,6 +2753,13 @@ function ensureArticleSaved(id){
 }
 
 /* ================= Eventos ================= */
+// Pré-aquece a imagem de capa assim que o dedo toca no cartão (80–150ms antes do click)
+document.addEventListener('pointerdown', e => {
+  const card = e.target.closest && e.target.closest('[data-open]');
+  if (!card) return;
+  const a = findArt(card.dataset.open);
+  if (a && a.image) warmImage(a.image);
+}, { passive: true });
 document.addEventListener('click', e => {
   if (e.target.id === 'modal'){ closeSheet(); return; }
   const t = e.target.closest('.gi.link,[data-tab],[data-f],[data-mode],[data-lib],[data-open],[data-save],[data-md],[data-close-reader],[data-delsrc],[data-delint],[data-prio],[data-unmute],[data-delhl],[data-fsub],[data-closesheet],[data-unread],[data-net],[data-dcc],[data-dhome],[data-regionsheet],[data-pickregion],[data-full],[data-rate],[data-voice],[data-toggle],[data-chan],[data-outlet],[data-chanclose],[data-chanrefresh],[data-chanfollow],[data-chanmode],[data-chan-notify],[data-theme-tab],[data-gotheme],[data-dcat],[data-websearch],[data-webfollow],[data-region],[data-dlang],[data-gemtoggle],[data-follow],[data-followcc],[data-gnews],[data-tc],[data-tsug],[data-country],[data-theme-set],[data-size],[data-ntoggle],[data-nint],[data-ntheme],[data-del-nkw],[data-notify-int],[data-notify-src],button');
@@ -2552,7 +2906,7 @@ document.addEventListener('click', e => {
     case 'copyHl': copy('# Destaques\n\n' + S.highlights.map(h => { const a = findArt(h.articleId); return `> ${h.text}\n\n— ${a ? `*${a.title}* (${src(a.sourceId).name})` : ''}`; }).join('\n\n')); break;
     case 'exportOpml': copy(opml()); break;
     case 'markAll': S.articles.forEach(a => S.read[a.id] ||= Date.now()); save(); closeSheet(); render(); updateWidget(); toast('Tudo marcado como lido'); break;
-    case 'resetBtn': S = isApp ? starter() : demo(); S.notify = { enabled: false, themes: [], keywords: [], interval: 30, quiet: true }; S.notified = {}; clearAllCaches(); fullLoading.clear(); fullTried.clear(); save(); syncNotifyConfig(); applySettings(); closeSheet(); tab = 'hoje'; filter = 'all'; country = 'all'; unreadOnly = false; query = ''; dQuery = ''; limit = PAGE; $('#q').value = ''; $('#qClr').classList.remove('show'); render(); toast(isApp ? 'Dados apagados' : 'Dados de exemplo repostos'); break;
+    case 'resetBtn': S = isApp ? starter() : demo(); S.notify = { enabled: false, themes: [], keywords: [], interval: 30, quiet: true }; S.notified = {}; clearAllCaches(); fullLoading.clear(); fullTried.clear(); fullPromises.clear(); warmImgs.clear(); save(); syncNotifyConfig(); applySettings(); closeSheet(); tab = 'hoje'; filter = 'all'; country = 'all'; unreadOnly = false; query = ''; dQuery = ''; limit = PAGE; $('#q').value = ''; $('#qClr').classList.remove('show'); render(); toast(isApp ? 'Dados apagados' : 'Dados de exemplo repostos'); break;
   }
 });
 document.addEventListener('change', async e => {

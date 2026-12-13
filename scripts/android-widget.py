@@ -53,6 +53,7 @@ a = open(act).read()
 imports = [
     'import android.content.Intent',
     'import android.webkit.JavascriptInterface',
+    'import android.webkit.WebSettings',
     'import android.webkit.WebView',
 ]
 pkg_line = re.search(r'^package\s+[\w.]+\s*$', a, re.M)
@@ -81,6 +82,11 @@ if 'LeituraBridge' not in a:
     override fun onWebViewCreate(webView: WebView) {
         super.onWebViewCreate(webView)
         webViewRef = webView
+        webView.settings.apply {
+            cacheMode = WebSettings.LOAD_DEFAULT
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            loadsImagesAutomatically = true
+        }
         webView.addJavascriptInterface(LeituraBridge(), "LeituraAndroid")
         NewsNotifier.ensureChannel(this)
         NewsCheckJobService.syncFromDisk(this)

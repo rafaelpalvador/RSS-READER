@@ -28,7 +28,8 @@ class NewsCheckJobService : JobService() {
     companion object {
         private const val JOB_ID = 4201
         private val worker = Executors.newSingleThreadExecutor()
-        private val IMG_RE = Regex("""<img[^>]+src=["']([^"']+)""", RegexOption.IGNORE_CASE)
+        private val IMG_RE = Regex("""<img[^>]+(?:data-src|data-lazy-src|src)=["'](https?://[^"']+)""", RegexOption.IGNORE_CASE)
+        private val AMP_RE = Regex("""&(?:amp|#38|#x26);""", RegexOption.IGNORE_CASE)
         private val TAG_RE = Regex("""<[^>]+>""")
         private val SPACE_RE = Regex("""\s+""")
         private val DIACRITICS_RE = Regex("""[\u0300-\u036f]""")
@@ -437,6 +438,7 @@ class NewsCheckJobService : JobService() {
                             if (img.isEmpty()) {
                                 img = IMG_RE.find(rawDesc)?.groupValues?.getOrNull(1) ?: ""
                             }
+                            if (img.isNotEmpty()) img = AMP_RE.replace(img, "&").trim()
                             val snip = stripHtml(rawDesc).take(220)
                             out.add(FeedItem(cleanTitle, link, snip, img, parseDate(dateStr)))
                         }
